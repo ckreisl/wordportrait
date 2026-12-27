@@ -1,0 +1,25 @@
+# Every setting is optional; the values below are the defaults.
+# Use with: wordportrait photo.jpg --config examples/settings.toml
+
+text = ["Genius"]            # several entries are used in rotation
+# weights = [70, 30]        # how often each entry appears; off by default
+# font = "my-font.ttf"       # relative to this file
+mode = "grey"                # or "color"
+background = "000000"
+
+detail = 2                   # how finely words follow the photo, 1 to 8; higher is sharper but slower
+start_size = 0.03            # size of the largest words, as a fraction of the image height
+min_size = 4.0               # size of the smallest words; lower fills smaller gaps
+shrink = 0.07                # how much words shrink from size to size; lower fills gaps better
+
+# How uneven the photo may be under a word: 1 allows only plain areas, 10000 almost any.
+evenness_start = 35.0        # largest words; higher places more, also across edges
+evenness_end = 550.0         # smallest words; higher fills busy areas, but softens edges
+
+min_contrast = 13            # needed difference to the background; lower fills faint areas
+
+brighten = 0.0               # stronger colors to make up for gaps, 0 to 1
+
+# scale = 2                  # image size as a multiple of the photo; follows detail
+max_megapixels = 25.0
+parallel = true              # never changes the result

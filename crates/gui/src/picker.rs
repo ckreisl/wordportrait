@@ -1,0 +1,120 @@
+//! Lets the user choose files, with a dialog or by dropping them.
+
+use std::path::{Path, PathBuf};
+
+use eframe::egui::Context;
+use egui_file_dialog::{DialogState, FileDialog};
+use wordportrait_files::PHOTO_EXTENSIONS;
+
+use crate::file_dialog;
+
+const IMAGE_FILTER: &str = "Images";
+const FONT_FILTER: &str = "Fonts";
+
+/// A file the user has chosen, by purpose.
+pub enum Picked {
+    /// A photo to open.
+    Photo(PathBuf),
+    /// A font to use.
+    Font(PathBuf),
+    /// Where to save the artwork.
+    Target(PathBuf),
+}
+
+/// The file dialog and what it is currently open for.
+pub struct Picker {
+    dialog: FileDialog,
+    wrap: fn(PathBuf) -> Picked,
+}
+
+impl Default for Picker {
+    fn default() -> Self {
+        let dialog = file_dialog::new()
+            .add_file_filter_extensions(IMAGE_FILTER, PHOTO_EXTENSIONS.to_vec())
+            .add_file_filter_extensions(FONT_FILTER, vec!["ttf", "otf"])
+            .add_save_extension("PNG image", "png")
+            .add_save_extension("JPEG image", "jpg")
+            .add_save_extension("SVG vector graphic", "svg")
+            .default_save_extension("PNG image");
+
+        Self { dialog, wrap: Picked::Photo }
+    }
+}
+
+impl Picker {
+    /// Asks for a photo.
+    pub fn ask_photo(&mut self) {
+        self.ask("Open photo", IMAGE_FILTER, Picked::Photo);
+    }
+
+    /// Asks for a font.
+    pub fn ask_font(&mut self) {
+        self.ask("Choose font", FONT_FILTER, Picked::Font);
+    }
+
+    /// Asks where to save the artwork made from `photo`.
+    pub fn ask_target(&mut self, photo: &Path) {
+        let stem = photo.file_stem().unwrap_or_default().to_string_lossy();
+        let config = self.dialog.config_mut();
+
+        config.title = Some("Save artwork".to_owned());
+        config.default_file_name = format!("{stem}_words.png");
+        if let Some(folder) = photo.parent().filter(|folder| folder.is_dir()) {
+            config.initial_directory = folder.to_path_buf();
+        }
+
+        self.wrap = Picked::Target;
+        self.dialog.save_file();
+    }
+
+    /// Draws the dialog and returns a file as soon as one is chosen.
+    pub fn update(&mut self, context: &Context) -> Option<Picked> {
+        self.dialog.update(context);
+
+        self.dialog.take_picked().map(self.wrap).or_else(|| dropped(context))
+    }
+
+    /// Whether the dialog covers the application.
+    pub fn is_open(&self) -> bool {
+        matches!(self.dialog.state(), DialogState::Open)
+    }
+
+    fn ask(&mut self, title: &str, filter: &str, wrap: fn(PathBuf) -> Picked) {
+        self.wrap = wrap;
+
+        let config = self.dialog.config_mut();
+        config.title = Some(title.to_owned());
+        config.default_file_filter = Some(filter.to_owned());
+        self.dialog.pick_file();
+    }
+}
+
+/// The last part of a path, for showing it to the user.
+pub fn file_name(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+fn dropped(context: &Context) -> Option<Picked> {
+    let path = context
+        .input(|input| input.raw.dropped_files.first().map(|file| file.path().to_path_buf()))?;
+
+    Some(if is_font(&path) { Picked::Font(path) } else { Picked::Photo(path) })
+}
+
+fn is_font(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|name| name.eq_ignore_ascii_case("ttf") || name.eq_ignore_ascii_case("otf"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fonts_are_recognised_by_extension() {
+        assert!(is_font(Path::new("a/b.TTF")));
+        assert!(is_font(Path::new("b.otf")));
+        assert!(!is_font(Path::new("ttf")));
+        assert!(!is_font(Path::new("b.png")));
+    }
+}

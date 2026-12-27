@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Checks exactly what is about to be committed. Enable with `make hooks`.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+export PATH="$HOME/.cargo/bin:$PATH"
+
+# Nothing to check if only documents change.
+if ! git diff --cached --name-only | grep -qE '\.(rs|toml|sh)$|^(Makefile|Cargo\.lock|examples/|\.githooks/)|/assets/'; then
+    exit 0
+fi
+
+# Work on a copy of the staged files, so that unstaged changes and forgotten
+# files cannot hide a problem.
+copy="$root/target/pre-commit/files"
+rm -rf "$copy"
+git checkout-index --all --prefix="$copy/"
+
+# Git sets these for hooks; they would confuse programs that call git.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+
+export CARGO_TARGET_DIR="$root/target/pre-commit/build"
+if ! make --no-print-directory -C "$copy" check; then
+    echo "pre-commit: the checks failed, nothing was committed" >&2
+    exit 1
+fi

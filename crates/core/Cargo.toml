@@ -1,0 +1,30 @@
+[package]
+name = "wordportrait-core"
+description = "Rebuilds images out of words"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[[bench]]
+name = "components"
+harness = false
+
+[[bench]]
+name = "render"
+harness = false
+
+[dependencies]
+ab_glyph = "0.2.33"
+image = { version = "0.25.10", default-features = false }
+rayon = "1.12.0"
+thiserror = "2.0.24"
+
+[dev-dependencies]
+criterion = "0.8.2"
+image = { version = "0.25.10", default-features = false }
+resvg = { version = "0.50.0", default-features = false }

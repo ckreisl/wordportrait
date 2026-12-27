@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/files", "crates/cli", "crates/gui"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+authors = ["Christoph Schaan"]
+
+[workspace.dependencies]
+wordportrait-core = { path = "crates/core" }
+wordportrait-files = { path = "crates/files" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# Limits for these are set in clippy.toml.
+cognitive_complexity = "warn"
+excessive_nesting = "warn"
+too_many_lines = "warn"
+# Mistakes that should not reach a commit.
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+# Pixel loops are painfully slow without optimisation, which also slows tests.
+[profile.dev]
+opt-level = 1

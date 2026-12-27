@@ -1,0 +1,29 @@
+//! Rebuilds an image out of words.
+//!
+//! Words are placed from large to small. In every pass, [`search`] finds all
+//! boxes that are still free and evenly coloured, [`layout`] picks from them in
+//! reading order, and [`canvas`] draws the result.
+//!
+//! [`render()`] is the entry point; everything else is a building block.
+
+pub mod bands;
+pub mod bitmap;
+pub mod canvas;
+pub mod config;
+mod engine;
+pub mod error;
+pub mod layout;
+mod limits;
+pub mod raster;
+pub mod render;
+pub mod search;
+pub mod svg;
+pub mod text;
+pub mod tone;
+mod turns;
+pub mod window;
+
+pub use config::{ColorMode, MAX_DETAIL, RenderConfig};
+pub use error::{Error, Result};
+pub use render::{Artwork, Frame, PassReport, PlacedWord, RenderObserver, render};
+pub use text::Font;

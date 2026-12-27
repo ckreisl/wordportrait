@@ -1,0 +1,126 @@
+# A tag such as v0.1.0 builds all packages and puts them into a draft release, which
+# becomes public when somebody publishes it on GitHub. Started by hand, the workflow
+# only builds the packages; they are then attached to the run.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Version and licences
+    runs-on: ubuntu-latest
+    env:
+      ABOUT_URL: https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-unknown-linux-musl.tar.gz
+      ABOUT_CHECKSUM: 3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compare the tag with the version
+        if: github.ref_type == 'tag'
+        run: packaging/version.sh "$GITHUB_REF_NAME"
+      - name: Install cargo-about
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/about.tar.gz" "$ABOUT_URL"
+          echo "$ABOUT_CHECKSUM  $RUNNER_TEMP/about.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/about"
+          tar -xzf "$RUNNER_TEMP/about.tar.gz" -C "$RUNNER_TEMP/about" --strip-components=1
+          echo "$RUNNER_TEMP/about" >> "$GITHUB_PATH"
+      - run: packaging/licenses.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: licenses
+          path: dist/THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
+
+  test:
+    name: Test
+    uses: ./.github/workflows/test.yml
+
+  package:
+    name: ${{ matrix.name }}
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The old system in the container keeps the programs compatible with it.
+          - name: linux-x86_64
+            runner: ubuntu-latest
+            container: ubuntu:22.04
+            script: packaging/linux.sh
+          - name: linux-aarch64
+            runner: ubuntu-24.04-arm
+            container: ubuntu:22.04
+            script: packaging/linux.sh
+          - name: windows-x86_64
+            runner: windows-latest
+            script: packaging/windows.sh
+          - name: macos-universal
+            runner: macos-latest
+            script: packaging/macos.sh
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build tools
+        if: matrix.container
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends ca-certificates curl file gcc libc6-dev
+          curl --fail --silent --show-error --location https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Update Rust
+        if: ${{ !matrix.container }}
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: licenses
+          path: dist
+      - run: ${{ matrix.script }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.name }}
+          path: |
+            dist/*
+            !dist/THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
+
+  draft:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: [test, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          packaging/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+            --title "Word Portrait ${GITHUB_REF_NAME#v}" --notes-file notes.md

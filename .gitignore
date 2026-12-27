@@ -1,0 +1,4 @@
+/target
+/out
+/dist
+.claude/settings.local.json

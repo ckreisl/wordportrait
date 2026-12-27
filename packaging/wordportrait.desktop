@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Word Portrait
+Comment=Rebuild a photo out of words
+Exec=wordportrait-gui %f
+Icon=wordportrait
+Terminal=false
+Categories=Graphics;
+MimeType=image/png;image/jpeg;image/webp;image/tiff;image/bmp;
+StartupWMClass=wordportrait

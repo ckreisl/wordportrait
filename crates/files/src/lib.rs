@@ -1,0 +1,140 @@
+//! Loads photos and fonts, and saves artworks. Shared by all user interfaces.
+
+mod jpeg;
+
+use std::{fs, io::Cursor, path::Path};
+
+use anyhow::{Context, Result, bail, ensure};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+use wordportrait_core::{Artwork, Font, RenderConfig, svg};
+
+/// Extensions of the file types that photos can be loaded from.
+///
+/// The type itself is recognised by the content of a file.
+pub const PHOTO_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "webp", "tif", "tiff", "bmp"];
+
+/// File types an artwork can be saved as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputFormat {
+    /// Pixels, without loss.
+    Png,
+    /// Pixels, compressed with loss.
+    Jpeg,
+    /// Vector graphic.
+    Svg,
+}
+
+impl OutputFormat {
+    /// Chooses the format by file extension.
+    pub fn from_path(path: &Path) -> Result<Self> {
+        let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+
+        match extension.as_str() {
+            "png" => Ok(Self::Png),
+            "jpg" | "jpeg" => Ok(Self::Jpeg),
+            "svg" => Ok(Self::Svg),
+            _ => bail!("{} must end in .png, .jpg, .jpeg or .svg", path.display()),
+        }
+    }
+}
+
+/// A photo as read from a file.
+#[derive(Debug)]
+pub struct LoadedImage {
+    /// The pixels.
+    pub image: DynamicImage,
+    /// What is wrong with the file, if the photo is usable but damaged.
+    pub warning: Option<String>,
+}
+
+/// Loads an image, turned the way the camera recorded it.
+pub fn load_image(path: &Path) -> Result<LoadedImage> {
+    let load = || -> Result<LoadedImage> {
+        let reader = ImageReader::open(path)?.with_guessed_format()?;
+        let is_jpeg = reader.format() == Some(ImageFormat::Jpeg);
+
+        let mut decoder = reader.into_decoder()?;
+        let orientation = decoder.orientation()?;
+        let mut image = DynamicImage::from_decoder(decoder)?;
+        image.apply_orientation(orientation);
+
+        // Other formats report missing data themselves.
+        let is_damaged = is_jpeg && !jpeg::is_complete(&fs::read(path)?);
+        Ok(LoadedImage { image, warning: is_damaged.then(|| incomplete(path)) })
+    };
+
+    load().with_context(|| format!("could not load image {}", path.display()))
+}
+
+fn incomplete(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+
+    format!(
+        "{name} is incomplete: the file ends too early, so a part of the photo may be missing. \
+         Try to copy or download it again."
+    )
+}
+
+/// Loads a font file.
+pub fn load_font(path: &Path) -> Result<Font> {
+    let context = || format!("could not load font {}", path.display());
+    let bytes = fs::read(path).with_context(context)?;
+    Font::from_bytes(bytes).with_context(context)
+}
+
+/// Saves an artwork in the format given by the file extension.
+///
+/// `config` and `font` must be the ones the artwork was rendered with.
+pub fn save_artwork(
+    path: &Path,
+    artwork: &Artwork,
+    config: &RenderConfig,
+    font: &Font,
+) -> Result<()> {
+    let format = OutputFormat::from_path(path)?;
+
+    let save = || -> Result<()> {
+        // An existing file is touched only once its replacement is complete.
+        let mut contents = Cursor::new(Vec::new());
+
+        match format {
+            OutputFormat::Png => artwork.image.write_to(&mut contents, ImageFormat::Png)?,
+            OutputFormat::Jpeg => {
+                check_jpeg_size(&artwork.image)?;
+                artwork.image.write_to(&mut contents, ImageFormat::Jpeg)?;
+            }
+            OutputFormat::Svg => svg::write(&mut contents, artwork, config, font)?,
+        }
+
+        Ok(fs::write(path, contents.into_inner())?)
+    };
+
+    save().with_context(|| format!("could not write {}", path.display()))
+}
+
+fn check_jpeg_size(image: &DynamicImage) -> Result<()> {
+    let longest = image.width().max(image.height());
+
+    ensure!(
+        longest <= u32::from(u16::MAX),
+        "JPEG images can be at most {} pixels wide and high, but this one has {longest}; \
+         save it as PNG or SVG, or choose a smaller image size",
+        u16::MAX
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_extension_selects_the_format() {
+        let format = |path: &str| OutputFormat::from_path(Path::new(path)).ok();
+
+        assert_eq!(format("a.PNG"), Some(OutputFormat::Png));
+        assert_eq!(format("a.b.jpeg"), Some(OutputFormat::Jpeg));
+        assert_eq!(format("a.svg"), Some(OutputFormat::Svg));
+        assert_eq!(format("svg"), None);
+    }
+}
