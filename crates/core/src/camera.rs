@@ -2,9 +2,6 @@
 
 use crate::{layout::Placement, render::PlacedWord, text::Font};
 
-/// Words that are large enough for the camera to start on.
-const CANDIDATES: usize = 20;
-
 /// Width of the first word, as a fraction of the frame.
 const OPENING_WIDTH: f32 = 0.7;
 
@@ -110,8 +107,6 @@ impl Camera {
 }
 
 /// Finds a large word that is easy to see and close to the middle of the photo.
-///
-/// `words` are in drawing order, so the largest ones come first.
 pub fn opening_word(words: &[PlacedWord], photo: (u32, u32), background: [u8; 3]) -> Option<usize> {
     let (middle_x, middle_y) = (photo.0 as f32 / 2.0, photo.1 as f32 / 2.0);
     let score = |word: &PlacedWord| {
@@ -122,7 +117,7 @@ pub fn opening_word(words: &[PlacedWord], photo: (u32, u32), background: [u8; 3]
         contrast * word.font_size * (1.0 - distance / 2.0)
     };
 
-    let candidates = words.iter().take(CANDIDATES).map(score).enumerate();
+    let candidates = words.iter().map(score).enumerate();
     candidates.max_by(|(_, a), (_, b)| a.total_cmp(b)).map(|(index, _)| index)
 }
 
@@ -162,5 +157,17 @@ mod tests {
 
         assert_eq!(opening_word(&words, (100, 100), [0; 3]), Some(2));
         assert_eq!(opening_word(&[], (100, 100), [0; 3]), None);
+    }
+
+    #[test]
+    fn the_camera_ignores_the_drawing_order() {
+        let rows = (0..100).map(|index| ((index % 10 * 10) as f32, (index / 10 * 10) as f32));
+        let words: Vec<_> = rows.map(|(x, y)| word(x, y, [255; 3])).collect();
+
+        assert_eq!(
+            opening_word(&words, (100, 100), [0; 3]),
+            Some(55),
+            "words at the top come first"
+        );
     }
 }
