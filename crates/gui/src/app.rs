@@ -209,7 +209,6 @@ impl App {
         let status = Status {
             render: self.renderer.state(),
             file_work: self.files.work(),
-            can_cancel: self.files.is_exporting(),
             zoom_percent: self.photo.as_ref().map(|photo| photo.canvas.zoom_percent(ui.ctx())),
         };
 

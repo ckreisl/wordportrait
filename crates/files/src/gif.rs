@@ -2,14 +2,16 @@
 //!
 //! All frames share one palette, so colours do not flicker, and store only what changed.
 
+use std::io::Write;
+
 use anyhow::Result;
 use color_quant::NeuQuant;
 use gif::{DisposalMethod, Encoder, Frame, Repeat};
 use image::{Rgb, RgbImage};
 use rayon::prelude::*;
-use wordportrait_core::{Animation, ColorMode, Error, FrameFormat, bands::rows_per_band};
+use wordportrait_core::{Animation, ColorMode, FrameFormat, bands::rows_per_band};
 
-use crate::Progress;
+use crate::{Progress, save::Frames};
 
 /// Size and speed of the frames.
 pub const FORMAT: FrameFormat = FrameFormat { longest_side: 800, frames_per_second: 20 };
@@ -25,11 +27,12 @@ const SAMPLING: i32 = 5;
 
 /// Encodes an animation unless `progress` cancels it.
 pub fn write(
+    output: &mut impl Write,
     mut animation: Animation<'_>,
     color_mode: ColorMode,
     repeat: bool,
     progress: &Progress<'_>,
-) -> Result<Vec<u8>> {
+) -> Result<()> {
     let (width, height) = animation.size();
     let (width, height) = (u16::try_from(width)?, u16::try_from(height)?);
     let palette = match color_mode {
@@ -37,11 +40,10 @@ pub fn write(
         ColorMode::Color => Palette::of(&animation.color_samples(), animation.background()),
     };
 
-    let mut encoder = Encoder::new(Vec::new(), width, height, &palette.colors())?;
+    let mut encoder = Encoder::new(output, width, height, &palette.colors())?;
     encoder.set_repeat(if repeat { Repeat::Infinite } else { Repeat::Finite(0) })?;
 
-    let count = animation.frame_count();
-    let mut number = 0;
+    let mut frames = Frames::new(&animation, progress);
     let mut shown = Shown::nothing(width.into(), height.into());
 
     for frame in animation {
@@ -54,14 +56,11 @@ pub fn write(
             buffer: shown.update(frame.image, &palette).into(),
             ..Frame::default()
         })?;
-        number += frame.repeats;
-
-        if progress(number as f32 / count as f32).is_break() {
-            return Err(Error::Cancelled.into());
-        }
+        frames.advance(frame.repeats)?;
     }
 
-    Ok(encoder.into_inner()?)
+    encoder.into_inner()?;
+    Ok(())
 }
 
 /// The colours of all frames.
@@ -154,5 +153,34 @@ impl Shown {
 
         self.image = image;
         changes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn applying_changes_matches_replacing_every_pixel() {
+        let image = RgbImage::from_fn(32, 16, |x, y| Rgb([x as u8, y as u8, 255]));
+        check_changes(&Palette::of(&[image], [0; 3]));
+        check_changes(&Palette::Grey);
+    }
+
+    fn check_changes(palette: &Palette) {
+        let mut shown = Shown::nothing(32, 16);
+        let mut screen = vec![UNCHANGED; 32 * 16];
+        for length in [0, 10, 10, 32, 1, 0] {
+            let frame = RgbImage::from_fn(32, 16, |x, y| {
+                Rgb([if x < length { (x * y) as u8 } else { 0 }; 3])
+            });
+            let expected: Vec<_> = frame.pixels().map(|pixel| palette.index(pixel.0)).collect();
+            for (pixel, change) in screen.iter_mut().zip(shown.update(frame, palette)) {
+                if change != UNCHANGED {
+                    *pixel = change;
+                }
+            }
+            assert_eq!(screen, expected);
+        }
     }
 }

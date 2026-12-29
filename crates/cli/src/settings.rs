@@ -98,6 +98,7 @@ settings! { Settings {
     #[arg(short, long, value_name = "true|false")]
     parallel: bool,
 
+    /// Settings for GIF and MP4 output.
     #[command(flatten)]
     animation: AnimationSettings,
 } }

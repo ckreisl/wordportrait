@@ -10,6 +10,16 @@ permissions:
   contents: read
 
 jobs:
+  minimum-rust:
+    name: CLI on Rust 1.88
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - run: cargo +1.88.0 check --locked -p wordportrait-cli
+
   test:
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.system }}

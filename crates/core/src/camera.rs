@@ -79,14 +79,15 @@ impl Camera {
         whole: View,
         canvas: (usize, usize),
     ) -> Self {
-        let (width, height) = font.measure(text, word.font_size * whole.scale);
-        let (width, height) = (width.max(1) as f32, height.max(1) as f32);
+        let bounds = font.bounds(text, word.font_size * whole.scale);
+        let width = bounds.width.max(1) as f32;
+        let height = bounds.height.max(1) as f32;
         let (canvas_width, canvas_height) = (canvas.0 as f32, canvas.1 as f32);
 
         let enlargement = (canvas_width / width).min(canvas_height / height) * OPENING_WIDTH;
         let enlargement = enlargement.clamp(*ENLARGEMENT.start(), *ENLARGEMENT.end());
         let (x, y) = whole.position((word.x, word.y));
-        let middle = (x + width / 2.0, y - height / 2.0);
+        let middle = (x + bounds.left as f32 + width / 2.0, y + bounds.top as f32 + height / 2.0);
         let center =
             |word: f32, canvas: f32| (enlargement * word - canvas / 2.0) / (enlargement - 1.0);
 
@@ -99,6 +100,9 @@ impl Camera {
 
     /// The view at a moment between 0 (start) and 1 (end of the build-up).
     pub fn view(&self, moment: f32) -> View {
+        if moment == 1.0 || self.enlargement == 1.0 {
+            return self.whole;
+        }
         let eased = moment * moment * (3.0 - 2.0 * moment);
 
         // Equal steps of the exponent look like an even movement.
@@ -138,11 +142,12 @@ mod tests {
         let camera = Camera::starting_at(&start, "Genius", &Font::default(), whole, CANVAS);
         let (first, last) = (camera.view(0.0), camera.view(1.0));
 
-        let (width, height) = Font::default().measure("Genius", 10.0 * first.scale);
+        let mask = Font::default().rasterize("Genius", 10.0 * first.scale);
+        let (width, height) = (mask.width, mask.height);
         let (x, y) = first.position((20.0, 30.0));
         assert!((width as f32 - 280.0).abs() < 5.0, "{width}");
-        assert!((x + width as f32 / 2.0 - 200.0).abs() < 5.0, "{x}");
-        assert!((y - height as f32 / 2.0 - 300.0).abs() < 5.0, "{y}");
+        assert!((x + mask.left as f32 + width as f32 / 2.0 - 200.0).abs() < 5.0, "{x}");
+        assert!((y + mask.top as f32 + height as f32 / 2.0 - 300.0).abs() < 5.0, "{y}");
         assert!((last.left - whole.left).abs() < 0.01 && (last.scale - whole.scale).abs() < 0.01);
     }
 
@@ -169,5 +174,19 @@ mod tests {
             Some(55),
             "words at the top come first"
         );
+    }
+
+    #[test]
+    fn the_camera_centers_the_ink_even_with_leading_spaces() {
+        let font = Font::default();
+        let text = "       g";
+        let whole = View::whole((100, 100), CANVAS);
+        let start = word(20.0, 30.0, [255; 3]);
+        let first = Camera::starting_at(&start, text, &font, whole, CANVAS).view(0.0);
+        let mask = font.rasterize(text, start.font_size * first.scale);
+        let (x, y) = first.position((start.x, start.y));
+
+        assert!((x + mask.left as f32 + mask.width as f32 / 2.0 - 200.0).abs() < 10.0);
+        assert!((y + mask.top as f32 + mask.height as f32 / 2.0 - 300.0).abs() < 10.0);
     }
 }

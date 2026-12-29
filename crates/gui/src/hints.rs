@@ -62,24 +62,32 @@ pub const PROCESSOR_CORES: &str = "Draws faster. Switch it off to keep the compu
 pub const AUTO_RENDER: &str = "On: the image follows every change of a setting at once.\n\
     Off: it changes only when you press Render. Useful for large photos and high detail.";
 
+/// Explains the trade-offs between video and GIF.
 pub const ANIMATION_FORMAT: &str = "MP4 is a video for phones and social media. GIF also plays in \
     documents and on simple websites, but has at most 256 colors.";
 
+/// Explains how a portrait fits into a different frame.
 pub const ANIMATION_SHAPE: &str = "Shape of the animation. If the photo has another one, the space \
     around the portrait shows the background color, so nothing is cut off.";
 
+/// Describes the word ordering control.
 pub const ANIMATION_STYLE: &str = "The order in which the words appear.";
 
+/// Explains when the build-up ends.
 pub const ANIMATION_DURATION: &str = "Time until all words are there.";
 
+/// Explains the pause after the build-up.
 pub const ANIMATION_HOLD: &str = "How long the finished portrait stays.";
 
+/// Describes the speed and direction of the rewind.
 pub const ANIMATION_BOOMERANG: &str = "The words disappear again in reverse order, twice as fast as \
     they came.";
 
+/// Explains the photo transition and its effect on file size.
 pub const ANIMATION_REVEAL: &str = "The animation begins with the photo, which fades out while the \
     words appear. This makes GIF files much larger, so MP4 suits it better.";
 
+/// Explains camera movement and why the dialog limits it to video.
 pub const ANIMATION_ZOOM: &str = "The animation begins close to a large word and moves away until \
     the whole portrait is visible. Files get larger and take longer to save. GIF files would \
     become too large to share.";

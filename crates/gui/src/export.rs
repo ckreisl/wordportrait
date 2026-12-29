@@ -91,7 +91,7 @@ impl Export {
             value: &mut self.config.duration,
             default: default.duration,
         };
-        duration.show_slider(ui, 1.0..=30.0, seconds);
+        duration.show_slider(ui, AnimationConfig::DURATION, seconds);
 
         let hold = Row {
             name: "Hold",
@@ -99,7 +99,7 @@ impl Export {
             value: &mut self.config.hold,
             default: default.hold,
         };
-        hold.show_slider(ui, 0.0..=10.0, seconds);
+        hold.show_slider(ui, AnimationConfig::HOLD, seconds);
 
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.config.boomerang, "Play backwards at the end");
@@ -110,9 +110,9 @@ impl Export {
             info_icon(ui, "Start with the photo", hints::ANIMATION_REVEAL);
         });
         ui.horizontal(|ui| {
-            let is_mp4 = self.format == OutputFormat::Mp4;
+            let zoom_enabled = can_zoom(self.format);
             let zoom = Checkbox::new(&mut self.config.zoom, "Zoom out from a word (MP4 only)");
-            ui.add_enabled(is_mp4, zoom);
+            ui.add_enabled(zoom_enabled, zoom);
             info_icon(ui, "Zoom out", hints::ANIMATION_ZOOM);
         });
         // The players of videos decide this themselves.
@@ -150,4 +150,21 @@ fn show_buttons(ui: &mut Ui) -> Option<Decision> {
         export.or(cancel)
     })
     .inner
+}
+
+/// With a moving camera, GIF files become too large to share.
+pub fn can_zoom(format: OutputFormat) -> bool {
+    format == OutputFormat::Mp4
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_videos_zoom() {
+        assert!(can_zoom(OutputFormat::Mp4));
+        assert!(!can_zoom(OutputFormat::Gif));
+        assert!(!can_zoom(OutputFormat::Png));
+    }
 }

@@ -78,9 +78,14 @@ impl Font {
 
     /// Width and height of the mask that [`Self::rasterize`] would draw.
     pub fn measure(&self, text: &str, size: f32) -> (usize, usize) {
-        let Bounds { width, height, .. } = Bounds::of(&outline(&self.0, text, size));
+        let Bounds { width, height, .. } = self.bounds(text, size);
 
         (width, height)
+    }
+
+    /// Ink bounds relative to the baseline, without allocating a mask.
+    pub(crate) fn bounds(&self, text: &str, size: f32) -> Bounds {
+        Bounds::of(&outline(&self.0, text, size))
     }
 
     /// Draws `text` with a font size of `size` pixels.
@@ -106,11 +111,11 @@ impl Font {
 }
 
 /// The smallest box around some glyphs, relative to the start of the baseline.
-struct Bounds {
-    left: i32,
-    top: i32,
-    width: usize,
-    height: usize,
+pub(crate) struct Bounds {
+    pub left: i32,
+    pub top: i32,
+    pub width: usize,
+    pub height: usize,
 }
 
 impl Bounds {

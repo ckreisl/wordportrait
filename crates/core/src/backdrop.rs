@@ -7,6 +7,7 @@ use image::{
 use rayon::prelude::*;
 
 use crate::{
+    bands::rows_per_band,
     camera::View,
     config::ColorMode,
     raster::{Channels, Grey, Rgb, blend},
@@ -16,7 +17,8 @@ use crate::{
 pub struct Backdrop {
     photo: RgbImage,
     /// Pixels of `photo` per pixel of the original.
-    scale: f32,
+    scale_x: f32,
+    scale_y: f32,
 }
 
 impl Backdrop {
@@ -40,7 +42,10 @@ impl Backdrop {
             photo = resize(&photo, shrink(width), shrink(height), FilterType::Triangle);
         }
 
-        Self { scale: photo.width() as f32 / width as f32, photo }
+        // Each side was rounded separately when resizing.
+        let scale_x = photo.width() as f32 / width as f32;
+        let scale_y = photo.height() as f32 / height as f32;
+        Self { scale_x, scale_y, photo }
     }
 
     /// Mixes the photo into a frame, from 0 (invisible) to 1 (covers everything).
@@ -52,15 +57,20 @@ impl Backdrop {
         let row_bytes = 3 * frame.width() as usize;
         let to_canvas = |position: usize| (position as f32 + 0.5) * oversampling as f32;
 
-        frame.par_chunks_exact_mut(row_bytes).enumerate().for_each(|(y, row)| {
-            for (x, pixel) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-                let (photo_x, photo_y) = view.photo_position((to_canvas(x), to_canvas(y)));
+        let band = rows_per_band(frame.width() as usize, frame.height() as usize);
+        frame.par_chunks_exact_mut(row_bytes).with_min_len(band).enumerate().for_each(
+            |(y, row)| {
+                for (x, pixel) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                    let (photo_x, photo_y) = view.photo_position((to_canvas(x), to_canvas(y)));
 
-                if let Some(color) = self.color(photo_x * self.scale, photo_y * self.scale) {
-                    *pixel = std::array::from_fn(|index| blend(pixel[index], color[index], alpha));
+                    if let Some(color) = self.color(photo_x * self.scale_x, photo_y * self.scale_y)
+                    {
+                        *pixel =
+                            std::array::from_fn(|index| blend(pixel[index], color[index], alpha));
+                    }
                 }
-            }
-        });
+            },
+        );
     }
 
     /// The colour at a position, blended between pixels, or `None` outside the photo.
@@ -83,5 +93,21 @@ impl Backdrop {
         let above = mix(at(left, top), at(right, top), weight(x));
         let below = mix(at(left, bottom), at(right, bottom), weight(x));
         Some(mix(&above, &below, weight(y)).0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rounding_a_narrow_photo_does_not_crop_its_height() {
+        let photo = RgbImage::from_pixel(15, 1000, Pixel([255; 3]));
+        let view = View::whole(photo.dimensions(), (16, 100));
+        let backdrop = Backdrop::new(&photo.into(), [0; 3], ColorMode::Color, view.scale);
+        let mut frame = RgbImage::new(16, 100);
+        backdrop.mix_into(&mut frame, view, 1, 1.0);
+
+        assert_eq!(frame.get_pixel(8, 99).0, [255; 3]);
     }
 }

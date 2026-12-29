@@ -6,11 +6,17 @@ mod progress;
 mod settings;
 mod summary;
 
-use std::{ops::ControlFlow, path::PathBuf, process::ExitCode, time::Instant};
+use std::{
+    io,
+    ops::ControlFlow,
+    path::{Path, PathBuf},
+    process::ExitCode,
+    time::Instant,
+};
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use clap::Parser;
-use wordportrait_core::{Font, Rendered, render};
+use wordportrait_core::{AnimationConfig, Font, Rendered, render};
 use wordportrait_files::{self as files, LoadedImage, OutputFormat};
 
 use crate::{args::Args, progress::Progress, settings::Settings};
@@ -55,21 +61,45 @@ fn run(args: Args) -> Result<()> {
     let elapsed = start.elapsed();
 
     let rendered = Rendered { artwork: &artwork, photo: &image, config: &config, font: &font };
-    let bar = progress::saving_bar(args.quiet)?;
-    for output in &outputs {
-        let show = |part: f32| {
-            bar.set_position((part * 100.0) as u64);
-            ControlFlow::Continue(())
-        };
-        files::save_artwork(output, rendered, &animation, &show)?;
-    }
-    bar.finish_and_clear();
+    save_all(&outputs, rendered, &animation, args.force, args.quiet)?;
 
     if !args.quiet {
         summary::print(&outputs, &artwork, &config, elapsed);
     }
 
     Ok(())
+}
+
+fn save_all(
+    outputs: &[PathBuf],
+    rendered: Rendered<'_>,
+    animation: &AnimationConfig,
+    force: bool,
+    quiet: bool,
+) -> Result<()> {
+    let save = if force { files::save_artwork } else { files::save_new_artwork };
+    let bar = progress::saving_bar(quiet)?;
+    let show = |part: f32| {
+        bar.set_position((part * 100.0) as u64);
+        ControlFlow::Continue(())
+    };
+
+    for output in outputs {
+        let result = save(output, rendered, animation, &show);
+        if let Err(error) = &result
+            && let Some(cause) = error.downcast_ref::<io::Error>()
+            && cause.kind() == io::ErrorKind::AlreadyExists
+        {
+            bail!(already_exists(output));
+        }
+        result?;
+    }
+    bar.finish_and_clear();
+    Ok(())
+}
+
+fn already_exists(output: &Path) -> String {
+    format!("{} already exists; use --force to replace it", output.display())
 }
 
 /// Finds problems with the output files before the work starts.
@@ -82,13 +112,14 @@ fn check_outputs(args: &Args, outputs: &[PathBuf]) -> Result<()> {
         // A plain file name has an empty parent.
         let folder = output.parent().filter(|folder| !folder.as_os_str().is_empty());
         if let Some(folder) = folder {
-            ensure!(folder.is_dir(), "the folder {} does not exist", folder.display());
+            let will_create = args.snapshots.as_ref().is_some_and(|path| path.starts_with(folder));
+            ensure!(
+                folder.is_dir() || will_create,
+                "the folder {} does not exist or is not a directory; choose an existing folder",
+                folder.display()
+            );
         }
-        ensure!(
-            args.force || !output.exists(),
-            "{} already exists; use --force to replace it",
-            output.display()
-        );
+        ensure!(args.force || !output.exists(), already_exists(output));
     }
 
     ensure!(

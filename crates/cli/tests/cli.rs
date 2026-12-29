@@ -198,3 +198,21 @@ fn damaged_photos_are_reported() {
     cut("photo.png");
     assert_fails_with(&run(&["photo.png", "-o", "c.png"]), "could not load image photo.png");
 }
+
+#[test]
+fn the_output_can_go_in_a_new_snapshot_folder() {
+    let folder = folder_with_photo();
+    let args = ["photo.png", "--snapshots", "passes", "-o", "passes/final.png"];
+    let result = wordportrait(folder.path(), &args);
+
+    assert!(result.status.success(), "{result:?}");
+    assert!(image::open(folder.path().join("passes/final.png")).is_ok());
+}
+
+#[test]
+fn a_snapshot_cannot_be_overwritten_by_the_final_image_without_force() {
+    let folder = folder_with_photo();
+    fs::create_dir(folder.path().join("passes")).unwrap();
+    let args = ["photo.png", "--snapshots", "passes", "-o", "passes/pass_001.png"];
+    assert_fails_with(&wordportrait(folder.path(), &args), "--force");
+}

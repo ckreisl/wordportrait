@@ -1,5 +1,7 @@
 //! Writes animations as MP4 with H.264, which every phone and browser can play.
 
+use std::io::Write;
+
 use anyhow::{Result, bail};
 use muxide::api::{MuxerBuilder, VideoCodec};
 use openh264::{
@@ -10,9 +12,9 @@ use openh264::{
     },
     formats::{RgbSliceU8, YUVBuffer},
 };
-use wordportrait_core::{Animation, Error, FrameFormat};
+use wordportrait_core::{Animation, FrameFormat};
 
-use crate::Progress;
+use crate::{Progress, save::Frames};
 
 /// Size and speed of the frames.
 pub const FORMAT: FrameFormat = FrameFormat { longest_side: 1080, frames_per_second: 30 };
@@ -31,17 +33,20 @@ const MAX_BITRATE: BitRate = BitRate::from_bps(12_000_000);
 const MAX_ATTEMPTS: usize = 30;
 
 /// Encodes an animation unless `progress` cancels it.
-pub fn write(animation: Animation<'_>, progress: &Progress<'_>) -> Result<Vec<u8>> {
+pub fn write(
+    output: &mut impl Write,
+    animation: Animation<'_>,
+    progress: &Progress<'_>,
+) -> Result<()> {
     let (width, height) = animation.size();
     let rate = FORMAT.frames_per_second;
 
     let mut encoder = Encoder::with_api_config(OpenH264API::from_source(), encoder_config())?;
-    let mut muxer = MuxerBuilder::new(Vec::new())
+    let mut muxer = MuxerBuilder::new(output)
         .video(VideoCodec::H264, width, height, f64::from(rate))
         .build()?;
     let mut yuv = YUVBuffer::new(width as usize, height as usize);
-    let count = animation.frame_count();
-    let mut number = 0;
+    let mut frames = Frames::new(&animation, progress);
 
     for frame in animation {
         yuv.read_rgb8(RgbSliceU8::new(&frame.image, (width as usize, height as usize)));
@@ -49,17 +54,13 @@ pub fn write(animation: Animation<'_>, progress: &Progress<'_>) -> Result<Vec<u8
         // Some players and websites expect a constant frame rate. Repeated frames cost little.
         for _ in 0..frame.repeats {
             let (data, is_key) = encode(&mut encoder, &yuv)?;
-            muxer.write_video(f64::from(number) / f64::from(rate), &data, is_key)?;
-            number += 1;
-
-            if progress(number as f32 / count as f32).is_break() {
-                return Err(Error::Cancelled.into());
-            }
+            muxer.write_video(f64::from(frames.written()) / f64::from(rate), &data, is_key)?;
+            frames.advance(1)?;
         }
     }
 
-    muxer.finish_in_place()?;
-    Ok(muxer.into_writer())
+    muxer.finish()?;
+    Ok(())
 }
 
 /// Encodes a frame and tells whether it can be shown without the ones before.
@@ -75,7 +76,7 @@ fn encode(encoder: &mut Encoder, frame: &YUVBuffer) -> Result<(Vec<u8>, bool)> {
         }
     }
 
-    bail!("the video encoder skipped a frame")
+    bail!("the video encoder skipped a frame; try turning off zoom or choosing a smaller frame")
 }
 
 fn encoder_config() -> EncoderConfig {

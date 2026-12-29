@@ -22,6 +22,7 @@ pub mod layout;
 mod limits;
 pub mod raster;
 pub mod render;
+mod scene;
 pub mod search;
 pub mod svg;
 pub mod text;

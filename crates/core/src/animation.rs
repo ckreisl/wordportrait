@@ -1,20 +1,20 @@
 //! Draws the frames of an animation in which an artwork builds up word by word.
 
-use std::{collections::BTreeMap, vec::IntoIter};
+use std::vec::IntoIter;
 
 use image::RgbImage;
 use rayon::prelude::*;
 
 use crate::{
-    animation_config::AnimationConfig,
+    animation_config::{AnimationConfig, FrameSize},
     backdrop::Backdrop,
+    bands::rows_per_band,
     camera::{Camera, View, opening_word},
     canvas::Canvas,
-    error::Result,
-    layout::Placement,
+    error::{Error, Result},
     raster::Raster,
-    render::{Artwork, PlacedWord, Rendered},
-    text::{Font, GlyphMask},
+    render::{Artwork, Rendered},
+    scene::Scene,
     timeline::{Step, Timeline},
 };
 
@@ -25,13 +25,56 @@ const OVERSAMPLING: usize = 3;
 /// Shortest side of a frame in pixels. Video encoders reject smaller ones.
 const MIN_SIDE: u32 = 16;
 
-/// What a video format asks for.
+/// The canvas uses 27 bytes per output pixel before glyph masks and encoder buffers.
+const MAX_FRAME_MEGAPIXELS: f64 = 25.0;
+
+/// What a video format asks for. Frames can contain up to 25 megapixels.
 #[derive(Debug, Clone, Copy)]
 pub struct FrameFormat {
-    /// Longest side of frames that are shaped like the photo, in pixels.
+    /// Longest side of frames shaped like the photo, from 1 to 65535 pixels.
     pub longest_side: u32,
-    /// Frames per second.
+    /// Frames per second, from 1 to 65535.
     pub frames_per_second: u32,
+}
+
+impl FrameFormat {
+    fn dimensions(self, shape: FrameSize, photo: (u32, u32)) -> Result<(usize, usize)> {
+        if !(1..=u16::MAX as u32).contains(&self.frames_per_second) {
+            return Err(Error::InvalidSetting {
+                name: "frames_per_second",
+                reason: "must be from 1 to 65535",
+            });
+        }
+        if !(1..=u16::MAX as u32).contains(&self.longest_side) {
+            return Err(Error::InvalidSetting {
+                name: "longest_side",
+                reason: "must be from 1 to 65535",
+            });
+        }
+        let (width, height) =
+            shape.pixels().unwrap_or_else(|| photo_shape(photo, self.longest_side));
+        let pixels = f64::from(width) * f64::from(height) / 1e6;
+        if pixels > MAX_FRAME_MEGAPIXELS {
+            return Err(Error::ImageTooLarge { actual: pixels, limit: MAX_FRAME_MEGAPIXELS });
+        }
+        Ok((width as usize, height as usize))
+    }
+}
+
+impl Rendered<'_> {
+    fn validate_animation(&self) -> Result<()> {
+        let (width, height) = self.artwork.photo_size;
+        if width == 0 || height == 0 || self.photo.width() == 0 || self.photo.height() == 0 {
+            return Err(Error::EmptyImage);
+        }
+        if self.artwork.words.iter().any(|word| word.word >= self.config.words.len()) {
+            return Err(Error::InvalidSetting {
+                name: "text",
+                reason: "use the word list that produced this artwork",
+            });
+        }
+        Ok(())
+    }
 }
 
 /// An image of the animation.
@@ -48,9 +91,7 @@ pub struct Animation<'a> {
     height: usize,
     background: [u8; 3],
     canvas: Canvas<3>,
-    drawn: usize,
     scene: Scene<'a>,
-    placed: Placed,
     camera: Camera,
     backdrop: Option<Backdrop>,
     steps: IntoIter<Step>,
@@ -65,12 +106,11 @@ impl<'a> Animation<'a> {
         format: FrameFormat,
     ) -> Result<Self> {
         config.validate()?;
+        rendered.validate_animation()?;
 
         let Rendered { artwork, photo, config: render, font } = rendered;
         let Artwork { words, photo_size, background, .. } = artwork;
-        let size = config.frame_size.pixels();
-        let (width, height) = size.unwrap_or_else(|| photo_shape(*photo_size, format.longest_side));
-        let (width, height) = (width as usize, height as usize);
+        let (width, height) = format.dimensions(config.frame_size, *photo_size)?;
         let canvas_size = (width * OVERSAMPLING, height * OVERSAMPLING);
 
         let whole = View::whole(*photo_size, canvas_size);
@@ -88,16 +128,13 @@ impl<'a> Animation<'a> {
 
         let Timeline { order, steps } =
             Timeline::new(words, config, format.frames_per_second, opening);
-        let words = order.into_iter().map(|index| words[index]).collect();
-        let scene = Scene { words, texts: &render.words, font };
+        let scene = Scene::new(rendered, order, whole);
 
         Ok(Self {
             width,
             height,
             background: *background,
             canvas: Canvas::new(canvas_size.0, canvas_size.1, 1.0, *background),
-            drawn: 0,
-            placed: scene.place(camera.view(1.0), artwork.words.len()),
             scene,
             camera,
             backdrop,
@@ -124,11 +161,11 @@ impl<'a> Animation<'a> {
     /// Images with all colours of the animation: the finished artwork and, if it is shown,
     /// the photo.
     pub fn color_samples(&mut self) -> Vec<RgbImage> {
-        self.show(self.scene.words.len(), 1.0);
+        let view = self.show(self.scene.len(), 1.0);
         let artwork = self.reduced();
         let photo = self.backdrop.as_ref().map(|backdrop| {
             let mut image = artwork.clone();
-            backdrop.mix_into(&mut image, self.placed.view, OVERSAMPLING, 1.0);
+            backdrop.mix_into(&mut image, view, OVERSAMPLING, 1.0);
             image
         });
 
@@ -136,21 +173,10 @@ impl<'a> Animation<'a> {
     }
 
     /// Changes the canvas so that it shows the first `count` words from a camera position.
-    fn show(&mut self, count: usize, camera: f32) {
+    fn show(&mut self, count: usize, camera: f32) -> View {
         let view = self.camera.view(camera);
-        let is_placed = view == self.placed.view && count <= self.placed.placements.len();
-
-        if !is_placed {
-            self.placed = self.scene.place(view, count);
-        }
-        if !is_placed || count < self.drawn {
-            self.canvas.clear(self.background);
-            self.drawn = 0;
-        }
-
-        let Placed { placements, masks, .. } = &self.placed;
-        self.canvas.draw(&placements[self.drawn..count], masks);
-        self.drawn = count;
+        self.scene.draw(&mut self.canvas, view, count, self.background);
+        view
     }
 
     /// The canvas at the size of a frame.
@@ -158,11 +184,14 @@ impl<'a> Animation<'a> {
         let raster = self.canvas.raster();
         let mut image = RgbImage::new(self.width as u32, self.height as u32);
 
-        image.par_chunks_exact_mut(3 * self.width).enumerate().for_each(|(y, row)| {
-            for (x, pixel) in row.as_chunks_mut().0.iter_mut().enumerate() {
-                *pixel = average(raster, x, y);
-            }
-        });
+        let band = rows_per_band(self.width * OVERSAMPLING.pow(2), self.height);
+        image.par_chunks_exact_mut(3 * self.width).with_min_len(band).enumerate().for_each(
+            |(y, row)| {
+                for (x, pixel) in row.as_chunks_mut().0.iter_mut().enumerate() {
+                    *pixel = average(raster, x, y);
+                }
+            },
+        );
 
         image
     }
@@ -173,11 +202,11 @@ impl Iterator for Animation<'_> {
 
     fn next(&mut self) -> Option<AnimationFrame> {
         let step = self.steps.next()?;
-        self.show(step.words, step.camera);
+        let view = self.show(step.words, step.camera);
 
         let mut image = self.reduced();
         if let Some(backdrop) = self.backdrop.as_ref().filter(|_| step.photo > 0.0) {
-            backdrop.mix_into(&mut image, self.placed.view, OVERSAMPLING, step.photo);
+            backdrop.mix_into(&mut image, view, OVERSAMPLING, step.photo);
         }
 
         Some(AnimationFrame { image, repeats: step.frames })
@@ -190,47 +219,6 @@ fn photo_shape((width, height): (u32, u32), longest_side: u32) -> (u32, u32) {
     let side = |side: u32| ((side as f32 * scale / 2.0).round() as u32 * 2).max(MIN_SIDE);
 
     (side(width), side(height))
-}
-
-/// The words of an artwork in the order in which they appear.
-struct Scene<'a> {
-    words: Vec<PlacedWord>,
-    texts: &'a [String],
-    font: &'a Font,
-}
-
-impl Scene<'_> {
-    /// Finds the places of the first `count` words. Every word is drawn once in each of its
-    /// sizes.
-    fn place(&self, view: View, count: usize) -> Placed {
-        let mut names = BTreeMap::new();
-        let mut sizes = Vec::new();
-
-        let place = |placed: &PlacedWord| {
-            let key = (placed.font_size.to_bits(), placed.word);
-            let mask = *names.entry(key).or_insert_with(|| {
-                sizes.push((&self.texts[placed.word], placed.font_size * view.scale));
-                sizes.len() - 1
-            });
-            view.placement(placed, mask)
-        };
-        let placements = self.words[..count].iter().map(place).collect();
-
-        let rasterize = |(mask, &(text, size)): (usize, &(&String, f32))| {
-            (mask, self.font.rasterize(text, size))
-        };
-        let masks = sizes.par_iter().enumerate().map(rasterize).collect();
-
-        Placed { view, placements, masks }
-    }
-}
-
-/// The words of a scene, ready to be drawn.
-struct Placed {
-    view: View,
-    /// The words are positions in `masks`.
-    placements: Vec<Placement<3>>,
-    masks: BTreeMap<usize, GlyphMask>,
 }
 
 /// Mean colour of the canvas pixels that make up a pixel of the frame, rounded.

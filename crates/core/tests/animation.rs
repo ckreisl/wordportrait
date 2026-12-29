@@ -51,9 +51,8 @@ fn rewinding_shows_the_same_images() {
     let config = AnimationConfig { duration: 0.8, boomerang: true, ..Default::default() };
     let (_, images) = animate(&RenderConfig::default(), &config);
 
-    assert_eq!(images.len(), 8 + 3, "the rewind starts with the finished artwork");
-    assert_eq!(images[8], images[5]);
-    assert_eq!(images[10], images[1]);
+    assert_eq!(images.len(), 8 + 4, "every other frame, back to the start");
+    assert_eq!(images[8..], [6, 4, 2, 0].map(|index| images[index].clone()));
 }
 
 #[test]
@@ -97,4 +96,32 @@ fn a_reveal_starts_with_the_photo_and_ends_with_the_artwork() {
         assert!(difference(plain.last().unwrap(), revealed.last().unwrap()) < 0.1);
         assert_eq!(difference(&photo, &revealed[0]) < 2.0, !zoom, "a zoom shows only a part");
     }
+}
+
+#[test]
+fn invalid_formats_are_rejected_before_planning_frames() {
+    let (photo, font) = (support::portrait(40, 30), Font::default());
+    let config = RenderConfig::default();
+    let artwork = render(&photo, &config, &font, &mut ()).unwrap();
+    let rendered = Rendered { artwork: &artwork, photo: &photo, config: &config, font: &font };
+    for format in [
+        FrameFormat { frames_per_second: 0, ..FORMAT },
+        FrameFormat { longest_side: 0, ..FORMAT },
+        FrameFormat { longest_side: 10000, ..FORMAT },
+        FrameFormat { longest_side: u32::MAX, ..FORMAT },
+        FrameFormat { frames_per_second: u32::MAX, ..FORMAT },
+    ] {
+        assert!(Animation::new(rendered, &AnimationConfig::default(), format).is_err());
+    }
+}
+
+#[test]
+fn mismatched_word_lists_are_reported() {
+    let (photo, font) = (support::portrait(100, 100), Font::default());
+    let mut config = RenderConfig::default();
+    let artwork = render(&photo, &config, &font, &mut ()).unwrap();
+    assert!(!artwork.words.is_empty());
+    config.words.clear();
+    let rendered = Rendered { artwork: &artwork, photo: &photo, config: &config, font: &font };
+    assert!(Animation::new(rendered, &AnimationConfig::default(), FORMAT).is_err());
 }

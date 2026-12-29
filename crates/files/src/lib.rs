@@ -3,12 +3,15 @@
 mod gif;
 mod jpeg;
 mod mp4;
+mod save;
 
-use std::{fs, io::Cursor, ops::ControlFlow, path::Path};
+use std::{fs, path::Path};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
-use wordportrait_core::{Animation, AnimationConfig, Font, Rendered, render::with_cores, svg};
+use wordportrait_core::Font;
+
+pub use save::{Progress, save_artwork, save_new_artwork};
 
 /// Extensions of the file types that photos can be loaded from.
 ///
@@ -93,70 +96,6 @@ pub fn load_font(path: &Path) -> Result<Font> {
     let context = || format!("could not load font {}", path.display());
     let bytes = fs::read(path).with_context(context)?;
     Font::from_bytes(bytes).with_context(context)
-}
-
-/// Receives the finished part of an animation, from 0 to 1. Returning [`ControlFlow::Break`]
-/// cancels it with [`wordportrait_core::Error::Cancelled`], and no file is written.
-pub type Progress<'a> = dyn Fn(f32) -> ControlFlow<()> + Sync + 'a;
-
-/// Saves an artwork in the format given by the file extension.
-///
-/// `animation` matters only for animated formats. Only they take long enough to use `progress`.
-/// An existing file is touched only once its replacement is complete.
-pub fn save_artwork(
-    path: &Path,
-    rendered: Rendered<'_>,
-    animation: &AnimationConfig,
-    progress: &Progress<'_>,
-) -> Result<()> {
-    let format = OutputFormat::from_path(path)?;
-    let context = || format!("could not write {}", path.display());
-
-    let contents = encode(format, rendered, animation, progress).with_context(context)?;
-    fs::write(path, contents).with_context(context)
-}
-
-/// The contents of a file that shows the artwork.
-fn encode(
-    format: OutputFormat,
-    rendered: Rendered<'_>,
-    animation: &AnimationConfig,
-    progress: &Progress<'_>,
-) -> Result<Vec<u8>> {
-    let Rendered { artwork, config, font, .. } = rendered;
-    let animate = |format| Animation::new(rendered, animation, format);
-    let mut contents = Cursor::new(Vec::new());
-
-    match format {
-        OutputFormat::Png => artwork.image.write_to(&mut contents, ImageFormat::Png)?,
-        OutputFormat::Jpeg => {
-            check_jpeg_size(&artwork.image)?;
-            artwork.image.write_to(&mut contents, ImageFormat::Jpeg)?;
-        }
-        OutputFormat::Svg => svg::write(&mut contents, artwork, config, font)?,
-        OutputFormat::Gif => {
-            return with_cores(config.parallel, || {
-                gif::write(animate(gif::FORMAT)?, config.color_mode, animation.repeat, progress)
-            });
-        }
-        OutputFormat::Mp4 => {
-            return with_cores(config.parallel, || mp4::write(animate(mp4::FORMAT)?, progress));
-        }
-    }
-
-    Ok(contents.into_inner())
-}
-
-fn check_jpeg_size(image: &DynamicImage) -> Result<()> {
-    let longest = image.width().max(image.height());
-
-    ensure!(
-        longest <= u32::from(u16::MAX),
-        "JPEG images can be at most {} pixels wide and high, but this one has {longest}; \
-         save it as PNG or SVG, or choose a smaller image size",
-        u16::MAX
-    );
-    Ok(())
 }
 
 #[cfg(test)]

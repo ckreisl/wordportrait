@@ -6,6 +6,7 @@ use egui_phosphor::regular as icons;
 use crate::{
     action::{Action, ActionState},
     buttons::{Look, action_button},
+    files::FileWork,
     renderer::RenderState,
     worker::Finished,
 };
@@ -15,9 +16,7 @@ pub struct Status<'a> {
     /// The most recent render.
     pub render: &'a RenderState,
     /// Work on a file, which is more important than the render.
-    pub file_work: Option<String>,
-    /// Whether this work can be cancelled.
-    pub can_cancel: bool,
+    pub file_work: Option<FileWork>,
     /// Screen pixels per photo pixel in percent, if a photo is open.
     pub zoom_percent: Option<f32>,
 }
@@ -36,11 +35,11 @@ impl Status<'_> {
 
     fn show_work(&self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
         match &self.file_work {
-            Some(work) => {
-                show_file_work(ui, work);
-                if self.can_cancel {
-                    return action_button(ui, Action::CancelExport, state, Look::Labelled);
-                }
+            Some(FileWork::Loading) => show_file_work(ui, "Loading photo…"),
+            Some(FileWork::Saving) => show_file_work(ui, "Saving…"),
+            Some(FileWork::Exporting(percent)) => {
+                show_file_work(ui, &format!("Saving animation… {percent} %"));
+                return action_button(ui, Action::CancelExport, state, Look::Labelled);
             }
             None if state.can_render && !self.is_running() => show_request(ui, self.render),
             None => show_render(ui, self.render),

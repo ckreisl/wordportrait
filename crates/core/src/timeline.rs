@@ -54,7 +54,9 @@ impl Timeline {
         let mut order: Vec<_> = (0..words.len()).collect();
         order.sort_by_key(|&index| appears[index]);
 
-        let progress = |number: usize| number as f32 / (build_up - 1).max(1) as f32;
+        let progress = |number: usize| {
+            if build_up == 1 { 1.0 } else { number as f32 / (build_up - 1) as f32 }
+        };
         let frame = |number: usize| Step {
             words: order.partition_point(|&index| appears[index] <= number),
             camera: if opening.is_some() { progress(number) } else { 1.0 },
@@ -64,7 +66,8 @@ impl Timeline {
         let build_up: Vec<_> = (0..build_up).map(frame).collect();
         let finished = Step { words: words.len(), camera: 1.0, photo: 0.0, frames: 1 };
         let hold = std::iter::repeat_n(finished, frames(config.hold));
-        let rewind = build_up.iter().rev().copied().step_by(REWIND_SPEED);
+        // Sample from the start so the rewind always reaches the opening frame.
+        let rewind = build_up.iter().step_by(REWIND_SPEED).rev().copied();
         let rewind = rewind.filter(|_| config.boomerang);
         let frames: Vec<_> = build_up.iter().copied().chain(hold).chain(rewind).collect();
 
@@ -86,8 +89,7 @@ fn merge_equal(frames: &[Step]) -> Vec<Step> {
 /// When each word appears, from 0 (start) to 1 (end of the build-up).
 fn moments(words: &[PlacedWord], style: Style) -> Vec<f64> {
     match style {
-        Style::Scatter => by_pass(words, scramble),
-        Style::Passes => by_pass(words, |_| 0.0),
+        Style::Scatter | Style::Passes => by_pass(words, style),
         Style::Sweep => {
             let heights = || words.iter().map(|word| word.y);
             let top = heights().fold(f32::INFINITY, f32::min);
@@ -99,11 +101,11 @@ fn moments(words: &[PlacedWord], style: Style) -> Vec<f64> {
     }
 }
 
-/// Gives every pass the same time and `progress` the choice within it, by word.
+/// Spreads passes evenly over the build-up, optionally scattering the words within each.
 ///
 /// The few large words shape the picture, while the many small ones of later passes hardly
 /// change it. Time by the number of words would therefore feel unbalanced.
-fn by_pass(words: &[PlacedWord], progress: impl Fn(usize) -> f64) -> Vec<f64> {
+fn by_pass(words: &[PlacedWord], style: Style) -> Vec<f64> {
     // Every pass has its own font size.
     let passes = || words.chunk_by(|a, b| a.font_size == b.font_size).enumerate();
     let count = passes().count() as f64;
@@ -111,7 +113,14 @@ fn by_pass(words: &[PlacedWord], progress: impl Fn(usize) -> f64) -> Vec<f64> {
     passes()
         .flat_map(|(number, pass)| std::iter::repeat_n(number, pass.len()))
         .enumerate()
-        .map(|(index, number)| (number as f64 + progress(index)) / count)
+        .map(|(index, number)| {
+            if style == Style::Scatter {
+                (number as f64 + scramble(index)) / count
+            } else {
+                // A whole pass appears at once. The last one completes the build-up.
+                number as f64 / (count - 1.0).max(1.0)
+            }
+        })
         .collect()
 }
 
@@ -225,5 +234,21 @@ mod tests {
         let steps = plan(&[], &AnimationConfig::default());
 
         assert_eq!(steps, [Step { words: 0, camera: 1.0, photo: 0.0, frames: 160 }]);
+    }
+
+    #[test]
+    fn even_the_shortest_gif_rewinds_to_its_opening_frame() {
+        let config =
+            AnimationConfig { duration: 0.1, boomerang: true, reveal: true, ..Default::default() };
+        let steps = plan(&words(), &config);
+        assert_eq!(length(&steps), 43);
+        assert_eq!(steps.last().unwrap().photo, 1.0);
+    }
+
+    #[test]
+    fn the_last_pass_arrives_at_the_end_of_the_build_up() {
+        let config = AnimationConfig { style: Style::Passes, ..Default::default() };
+        let steps = plan(&words(), &config);
+        assert_eq!(steps.last().unwrap().frames, 41);
     }
 }

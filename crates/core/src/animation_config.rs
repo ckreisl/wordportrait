@@ -1,5 +1,7 @@
 //! Animation settings.
 
+use std::ops::RangeInclusive;
+
 use crate::error::{Error, Result};
 
 /// Longest build-up and hold, in seconds.
@@ -80,13 +82,18 @@ impl Default for AnimationConfig {
 }
 
 impl AnimationConfig {
+    /// Valid build-up times, in seconds.
+    pub const DURATION: RangeInclusive<f32> = 0.1..=MAX_SECONDS;
+    /// Valid hold times, in seconds.
+    pub const HOLD: RangeInclusive<f32> = 0.0..=MAX_SECONDS;
+
     /// Checks that every setting is within its valid range.
     pub fn validate(&self) -> Result<()> {
         let invalid = |name, reason| Err(Error::InvalidSetting { name, reason });
 
-        if !(0.1..=MAX_SECONDS).contains(&self.duration) {
+        if !Self::DURATION.contains(&self.duration) {
             invalid("duration", "must be from 0.1 to 60 seconds")
-        } else if !(0.0..=MAX_SECONDS).contains(&self.hold) {
+        } else if !Self::HOLD.contains(&self.hold) {
             invalid("hold", "must be from 0 to 60 seconds")
         } else {
             Ok(())

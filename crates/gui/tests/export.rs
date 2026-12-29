@@ -12,21 +12,25 @@ use wordportrait_gui::App;
 
 use support::{app_with_photo, button, wait_for};
 
+fn save_next_to_photo(harness: &mut Harness<'_, App>) {
+    button(harness, "Choose file…").click();
+    wait_for(harness, "Save artwork");
+    button(harness, "Save").click();
+}
+
 #[test]
 fn an_animation_is_exported_with_the_chosen_settings() {
     let (mut harness, folder) = app_with_photo();
     wait_for(&mut harness, "400 × 300 pixels");
 
     harness.key_press_modifiers(Modifiers::COMMAND, Key::E);
-    harness.run_steps(3);
+    harness.run();
     button(&harness, "GIF image").click();
     harness.get_by_role_and_label(Role::ComboBox, "Shape").click();
-    harness.run_steps(3);
+    harness.run();
     harness.get_by_label("Square, 1080 × 1080").click();
-    harness.run_steps(3);
-    button(&harness, "Choose file…").click();
-    harness.run_steps(8);
-    button(&harness, "Save").click();
+    harness.run();
+    save_next_to_photo(&mut harness);
     wait_for(&mut harness, "Saved ");
 
     let saved = fs::read(folder.path().join("photo_words.gif")).unwrap();
@@ -41,9 +45,9 @@ fn cancelling_an_export_saves_nothing() {
     wait_for(&mut harness, "400 × 300 pixels");
 
     button(&harness, "Export animation…").click();
-    harness.run_steps(3);
+    harness.run();
     button(&harness, "Cancel").click();
-    harness.run_steps(3);
+    harness.run();
 
     assert!(harness.query_by_label("Choose file…").is_none());
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
@@ -55,10 +59,8 @@ fn app_with_export() -> (Harness<'static, App>, TempDir) {
     wait_for(&mut harness, "400 × 300 pixels");
 
     button(&harness, "Export animation…").click();
-    harness.run_steps(3);
-    button(&harness, "Choose file…").click();
-    harness.run_steps(8);
-    button(&harness, "Save").click();
+    harness.run();
+    save_next_to_photo(&mut harness);
     wait_for(&mut harness, "Cancel export");
 
     (harness, folder)

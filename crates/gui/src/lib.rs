@@ -1,11 +1,10 @@
 //! Desktop application for wordportrait.
 //!
-//! [`App`] owns all state and connects the other modules. Slow work never runs
-//! on its thread: [`worker`] renders, and [`files`] loads and saves.
+//! [`App`] owns the window state. Background threads render the artwork and handle
+//! file operations so the window stays responsive during an export.
 //!
-//! Everything the user can do is an [`action`]. The modules that draw a part of
-//! the window return the action that was asked for, and [`App`] performs it, so
-//! menus, toolbar and shortcuts always agree.
+//! Menus, toolbar buttons and keyboard shortcuts return the same actions for
+//! [`App`] to perform.
 
 mod action;
 mod app;

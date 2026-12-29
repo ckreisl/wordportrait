@@ -12,7 +12,7 @@ use std::{
 use anyhow::Error;
 use eframe::egui::Context;
 use image::DynamicImage;
-use wordportrait_core::{AnimationConfig, Rendered};
+use wordportrait_core::AnimationConfig;
 use wordportrait_files::{LoadedImage, OutputFormat, load_font, load_image, save_artwork};
 
 use crate::{
@@ -52,6 +52,16 @@ pub enum FileEvent {
     Failed(Error),
 }
 
+/// The active file operation shown in the status bar.
+pub enum FileWork {
+    /// A photo is being opened.
+    Loading,
+    /// An artwork is being saved.
+    Saving,
+    /// An animation can be cancelled. The number is the percentage completed.
+    Exporting(u32),
+}
+
 /// The animation that is being saved.
 #[derive(Default)]
 struct ExportProgress {
@@ -80,7 +90,7 @@ pub struct Files {
     photo: Option<Task<Photo>>,
     font: Option<Task<NamedFont>>,
     saved: Option<Task<PathBuf>>,
-    /// Set if the file that was saved last is an animation.
+    /// Present only while an animation is being saved.
     export: Option<Arc<ExportProgress>>,
     has_warned_about_closing: bool,
 }
@@ -123,22 +133,19 @@ impl Files {
         self.saved.is_some()
     }
 
-    /// What is being loaded or saved, in words for the user.
-    pub fn work(&self) -> Option<String> {
-        if self.is_loading() {
-            return Some("Loading photo…".to_owned());
-        }
-        self.is_saving().then(|| match &self.export {
-            Some(export) => {
-                format!("Saving animation… {} %", export.percent.load(Ordering::Relaxed))
+    /// Keep a cancellable export visible even when the user opens a new photo.
+    pub fn work(&self) -> Option<FileWork> {
+        if let Some(export) = &self.export {
+            let percent = export.percent.load(Ordering::Relaxed);
+            if percent < 100 && !export.is_cancelled.load(Ordering::Relaxed) {
+                return Some(FileWork::Exporting(percent));
             }
-            None => "Saving…".to_owned(),
-        })
-    }
-
-    /// Whether an animation is being saved, which [`Self::cancel_export`] can stop.
-    pub fn is_exporting(&self) -> bool {
-        self.is_saving() && self.export.is_some()
+        }
+        if self.is_saving() {
+            Some(FileWork::Saving)
+        } else {
+            self.is_loading().then_some(FileWork::Loading)
+        }
     }
 
     /// Stops saving an animation. No file is written then.
@@ -151,7 +158,7 @@ impl Files {
     /// Whether the window may close. Animations take long, so the user has to ask twice, and
     /// then loses the one that is being saved.
     pub fn confirm_closing(&mut self) -> bool {
-        if self.is_exporting() && !self.has_warned_about_closing {
+        if matches!(self.work(), Some(FileWork::Exporting(_))) && !self.has_warned_about_closing {
             self.has_warned_about_closing = true;
             return false;
         }
@@ -197,6 +204,10 @@ impl Files {
         let font = take_finished(&mut self.font).map(|result| result.map(FileEvent::Font));
         let saved = take_finished(&mut self.saved).map(|result| result.map(FileEvent::Saved));
 
+        if saved.is_some() {
+            self.export = None;
+        }
+
         let results = [photo, font, saved].into_iter().flatten();
         let results = results.filter(|result| !is_cancelled(result));
         results.map(|result| result.unwrap_or_else(FileEvent::Failed)).collect()
@@ -214,17 +225,14 @@ impl Files {
             return;
         };
 
-        animation.zoom &= can_zoom(&path);
+        let format = OutputFormat::from_path(&path).ok();
+        animation.zoom &= format.is_some_and(crate::export::can_zoom);
         let export = Arc::<ExportProgress>::default();
-        let is_animated = OutputFormat::from_path(&path).is_ok_and(OutputFormat::is_animated);
+        let is_animated = format.is_some_and(OutputFormat::is_animated);
         self.export = is_animated.then(|| Arc::clone(&export));
         self.has_warned_about_closing = false;
         self.saved = Some(Task::spawn(context, move || {
-            let Finished { artwork, job, .. } = &*finished;
-            let rendered =
-                Rendered { artwork, photo: &job.photo, config: &job.config, font: &job.font };
-
-            save_artwork(&path, rendered, &animation, &|part| export.report(part))?;
+            save_artwork(&path, finished.rendered(), &animation, &|part| export.report(part))?;
             Ok(path)
         }));
     }
@@ -234,20 +242,4 @@ impl Files {
 fn is_cancelled(result: &anyhow::Result<FileEvent>) -> bool {
     let error = result.as_ref().err().and_then(|error| error.downcast_ref());
     error == Some(&wordportrait_core::Error::Cancelled)
-}
-
-/// With a moving camera, GIF files become far too large to share.
-fn can_zoom(path: &Path) -> bool {
-    OutputFormat::from_path(path).is_ok_and(|format| format != OutputFormat::Gif)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_videos_zoom() {
-        assert!(can_zoom(Path::new("a.mp4")));
-        assert!(!can_zoom(Path::new("a.GIF")));
-    }
 }

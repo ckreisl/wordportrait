@@ -14,21 +14,26 @@ use openh264::{decoder::Decoder, formats::YUVSource};
 use wordportrait_core::{AnimationConfig, ColorMode, Error, Font, RenderConfig, Rendered, render};
 use wordportrait_files::save_artwork;
 
-/// Saves an animation of an orange photo that lasts 4 seconds. Returns the reported progress.
-fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) -> Vec<f32> {
+fn with_artwork(color_mode: ColorMode, background: [u8; 3], test: impl FnOnce(Rendered<'_>)) {
     let photo = RgbImage::from_pixel(200, 100, Rgb([250, 120, 10])).into();
     let config = RenderConfig { color_mode, background, ..Default::default() };
-    let animation = AnimationConfig { duration: 1.0, hold: 3.0, ..Default::default() };
     let font = Font::default();
     let artwork = render(&photo, &config, &font, &mut ()).unwrap();
-
     let rendered = Rendered { artwork: &artwork, photo: &photo, config: &config, font: &font };
+    test(rendered);
+}
+
+/// Saves an animation of an orange photo that lasts 4 seconds. Returns the reported progress.
+fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) -> Vec<f32> {
+    let animation = AnimationConfig { duration: 1.0, hold: 3.0, ..Default::default() };
     let progress = Mutex::new(vec![0.0]);
     let report = |part| {
         progress.lock().unwrap().push(part);
         ControlFlow::Continue(())
     };
-    save_artwork(path, rendered, &animation, &report).unwrap();
+    with_artwork(color_mode, background, |rendered| {
+        save_artwork(path, rendered, &animation, &report).unwrap();
+    });
 
     let progress = progress.into_inner().unwrap();
     assert!(progress.is_sorted() && progress.last() == Some(&1.0), "{progress:?}");
@@ -132,18 +137,38 @@ fn the_progress_of_videos_includes_the_hold() {
 
 #[test]
 fn cancelled_animations_leave_no_file() {
-    let photo = RgbImage::from_pixel(200, 100, Rgb([250, 120, 10])).into();
-    let (config, font) = (RenderConfig::default(), Font::default());
-    let artwork = render(&photo, &config, &font, &mut ()).unwrap();
-    let rendered = Rendered { artwork: &artwork, photo: &photo, config: &config, font: &font };
-    let folder = tempfile::tempdir().unwrap();
+    with_artwork(ColorMode::Grey, [0; 3], |rendered| {
+        let folder = tempfile::tempdir().unwrap();
 
-    for name in ["a.gif", "a.mp4"] {
-        let path = folder.path().join(name);
-        let result =
-            save_artwork(&path, rendered, &AnimationConfig::default(), &|_| ControlFlow::Break(()));
+        for name in ["a.gif", "a.mp4"] {
+            let path = folder.path().join(name);
+            let result = save_artwork(&path, rendered, &AnimationConfig::default(), &|part| {
+                if part == 0.0 { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
+            });
 
-        assert_eq!(result.unwrap_err().downcast_ref(), Some(&Error::Cancelled));
-        assert!(!path.exists());
-    }
+            assert_eq!(result.unwrap_err().downcast_ref(), Some(&Error::Cancelled));
+            assert!(!path.exists());
+        }
+    });
+}
+
+#[test]
+fn cancelling_at_completion_keeps_the_old_file_and_cleans_up() {
+    with_artwork(ColorMode::Grey, [0; 3], |rendered| {
+        let folder = tempfile::tempdir().unwrap();
+        let animation = AnimationConfig { duration: 0.1, hold: 0.0, ..Default::default() };
+
+        for name in ["a.gif", "a.mp4"] {
+            let path = folder.path().join(name);
+            fs::write(&path, "original").unwrap();
+            let result = save_artwork(&path, rendered, &animation, &|part| {
+                assert_eq!(fs::read(&path).unwrap(), b"original");
+                if part == 1.0 { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+            });
+
+            assert_eq!(result.unwrap_err().downcast_ref(), Some(&Error::Cancelled));
+            assert_eq!(fs::read(&path).unwrap(), b"original");
+        }
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 2);
+    });
 }
