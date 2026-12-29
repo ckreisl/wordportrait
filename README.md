@@ -129,12 +129,14 @@ Photos can be PNG, JPEG, WebP, TIFF or BMP files.
 | Brighter words | `--brighten 0.5` |
 | Vector graphic | `-o portrait.svg` |
 | Animation | `-o portrait.gif` |
+| Video for phones | `-o portrait.mp4 --frame-size phone` |
 | Image and animation | `-o portrait.png -o portrait.gif` |
 | Image after every pass | `--snapshots passes/` |
 
 An animation shows how the portrait builds up from large to small words. `--duration` sets
 the seconds until it is complete and `--hold` how long it then stays. `--boomerang` lets
 the words disappear again, and `--style` changes the order in which they appear.
+`--frame-size` fits the portrait into a `phone` (9:16), `portrait` (4:5) or `square` frame.
 
 Run `wordportrait --help` for all options. They can also be stored in a TOML
 file, see [examples/settings.toml](examples/settings.toml). Command line options
@@ -169,7 +171,7 @@ words can follow fine shapes. Each pass then uses one font size, from large to s
 ## Build it yourself
 
 You need [Rust](https://rustup.rs) 1.95 or newer. Without the desktop application,
-1.88 is enough.
+1.88 is enough. The video encoder also needs a C++ compiler.
 
 ```sh
 make build

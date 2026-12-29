@@ -2,6 +2,7 @@
 
 mod gif;
 mod jpeg;
+mod mp4;
 
 use std::{fs, io::Cursor, path::Path};
 
@@ -25,8 +26,10 @@ pub enum OutputFormat {
     Jpeg,
     /// Vector graphic.
     Svg,
-    /// Animation of the words as they appear.
+    /// Animation of the words as they appear, as an image.
     Gif,
+    /// The same animation as a video.
+    Mp4,
 }
 
 impl OutputFormat {
@@ -39,13 +42,14 @@ impl OutputFormat {
             "jpg" | "jpeg" => Ok(Self::Jpeg),
             "svg" => Ok(Self::Svg),
             "gif" => Ok(Self::Gif),
-            _ => bail!("{} must end in .png, .jpg, .jpeg, .svg or .gif", path.display()),
+            "mp4" => Ok(Self::Mp4),
+            _ => bail!("{} must end in .png, .jpg, .jpeg, .svg, .gif or .mp4", path.display()),
         }
     }
 
     /// Whether the file shows how the artwork builds up.
     pub fn is_animated(self) -> bool {
-        self == Self::Gif
+        matches!(self, Self::Gif | Self::Mp4)
     }
 }
 
@@ -106,6 +110,8 @@ pub fn save_artwork(
 ) -> Result<()> {
     let format = OutputFormat::from_path(path)?;
 
+    let animate = |format| Animation::new(artwork, config, font, animation, format);
+
     let save = || -> Result<()> {
         // An existing file is touched only once its replacement is complete.
         let mut contents = Cursor::new(Vec::new());
@@ -118,9 +124,13 @@ pub fn save_artwork(
             }
             OutputFormat::Svg => svg::write(&mut contents, artwork, config, font)?,
             OutputFormat::Gif => {
-                let frames = Animation::new(artwork, config, font, animation, gif::FORMAT)?;
+                let frames = animate(gif::FORMAT)?;
                 let write = || gif::write(frames, config.color_mode, animation.repeat);
                 contents = Cursor::new(with_cores(config.parallel, write)?);
+            }
+            OutputFormat::Mp4 => {
+                let frames = animate(mp4::FORMAT)?;
+                contents = Cursor::new(with_cores(config.parallel, || mp4::write(frames))?);
             }
         }
 
@@ -154,6 +164,7 @@ mod tests {
         assert_eq!(format("a.b.jpeg"), Some(OutputFormat::Jpeg));
         assert_eq!(format("a.svg"), Some(OutputFormat::Svg));
         assert_eq!(format("a.gif"), Some(OutputFormat::Gif));
+        assert_eq!(format("a.mp4"), Some(OutputFormat::Mp4));
         assert_eq!(format("svg"), None);
     }
 }

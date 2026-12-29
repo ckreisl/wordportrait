@@ -8,10 +8,9 @@ use image::{
     imageops::{FilterType, resize},
 };
 use wordportrait_core::{
-    Artwork, Font, RenderConfig,
+    AnimationConfig, Artwork, Font, FrameSize, RenderConfig,
     animation::{Animation, AnimationFrame, FrameFormat},
     render,
-    timeline::AnimationConfig,
 };
 
 const FORMAT: FrameFormat = FrameFormat { longest_side: 300, frames_per_second: 10 };
@@ -20,7 +19,6 @@ fn animate(settings: &RenderConfig, config: &AnimationConfig) -> (Artwork, Vec<R
     let font = Font::default();
     let artwork = render(&photo(), settings, &font, &mut ()).unwrap();
     let animation = Animation::new(&artwork, settings, &font, config, FORMAT).unwrap();
-    assert_eq!(animation.size(), (225, 300));
 
     let images = animation.map(|AnimationFrame { image, .. }| image).collect();
     (artwork, images)
@@ -57,4 +55,21 @@ fn rewinding_shows_the_same_images() {
     assert_eq!(images.len(), 8 + 3, "the rewind starts with the finished artwork");
     assert_eq!(images[8], images[5]);
     assert_eq!(images[10], images[1]);
+}
+
+#[test]
+fn other_shapes_leave_space_around_the_artwork() {
+    let config = RenderConfig { background: [9, 8, 7], ..Default::default() };
+    let phone =
+        AnimationConfig { frame_size: FrameSize::Phone, duration: 0.1, ..Default::default() };
+    let (_, images) = animate(&config, &phone);
+    let last = images.last().unwrap();
+    let is_empty = |rows: std::ops::Range<u32>| {
+        rows.into_iter().all(|y| (0..1080).all(|x| last.get_pixel(x, y).0 == [8; 3]))
+    };
+
+    // The photo has a shape of 3:4 and becomes 1080 × 1440 pixels large.
+    assert_eq!(last.dimensions(), (1080, 1920));
+    assert!(is_empty(0..240) && is_empty(1680..1920));
+    assert!(!is_empty(240..700) && !is_empty(1200..1680));
 }

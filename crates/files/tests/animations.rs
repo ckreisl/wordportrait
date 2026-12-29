@@ -1,23 +1,32 @@
 //! Saves animations and reads them again.
 #![allow(clippy::unwrap_used)]
 
-use std::{fs::File, io::BufReader};
+use std::{
+    fs::{self, File},
+    io::BufReader,
+    path::Path,
+};
 
 use image::{AnimationDecoder, Rgb, RgbImage, codecs::gif::GifDecoder};
 use wordportrait_core::{AnimationConfig, ColorMode, Font, RenderConfig, render};
 use wordportrait_files::save_artwork;
 
-/// Saves a GIF of an orange photo and returns its frames with their delays in milliseconds.
-fn saved_frames(color_mode: ColorMode, background: [u8; 3]) -> Vec<(RgbImage, u32)> {
+/// Saves an animation of an orange photo that lasts 4 seconds.
+fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) {
     let photo = RgbImage::from_pixel(200, 100, Rgb([250, 120, 10])).into();
     let config = RenderConfig { color_mode, background, ..Default::default() };
     let animation = AnimationConfig { duration: 1.0, hold: 3.0, ..Default::default() };
     let font = Font::default();
+    let artwork = render(&photo, &config, &font, &mut ()).unwrap();
 
+    save_artwork(path, &artwork, &config, &font, &animation).unwrap();
+}
+
+/// Frames of a saved GIF with their delays in milliseconds.
+fn saved_frames(color_mode: ColorMode, background: [u8; 3]) -> Vec<(RgbImage, u32)> {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.gif");
-    let artwork = render(&photo, &config, &font, &mut ()).unwrap();
-    save_artwork(&path, &artwork, &config, &font, &animation).unwrap();
+    save(&path, color_mode, background);
 
     let decoder = GifDecoder::new(BufReader::new(File::open(&path).unwrap())).unwrap();
     let frames = decoder.into_frames().collect_frames().unwrap();
@@ -48,4 +57,19 @@ fn gifs_keep_the_colors() {
     };
     assert!(last.pixels().filter(is_orange).count() > 1000);
     assert!(last.pixels().filter(|pixel| pixel.0 == background).count() > 1000);
+}
+
+#[test]
+fn videos_last_as_long_as_requested() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("a.mp4");
+    save(&path, ColorMode::Color, [0; 3]);
+    let video = fs::read(&path).unwrap();
+
+    // The movie header holds flags and two dates, then ticks per second and the length in ticks.
+    let header = video.windows(4).position(|name| name == b"mvhd").unwrap() + 4;
+    let number = |at: usize| u32::from_be_bytes(video[header + at..][..4].try_into().unwrap());
+
+    assert_eq!(&video[4..8], b"ftyp");
+    assert_eq!(number(16), 4 * number(12));
 }

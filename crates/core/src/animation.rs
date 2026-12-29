@@ -6,6 +6,7 @@ use image::RgbImage;
 use rayon::prelude::*;
 
 use crate::{
+    animation_config::AnimationConfig,
     canvas::Canvas,
     config::RenderConfig,
     error::Result,
@@ -13,17 +14,20 @@ use crate::{
     raster::Raster,
     render::{Artwork, PlacedWord},
     text::{Font, GlyphMask},
-    timeline::{self, AnimationConfig, Step},
+    timeline::{Step, Timeline},
 };
 
 /// Frames are drawn this many times as large and then reduced, which keeps the smallest
 /// words smooth.
 const OVERSAMPLING: usize = 3;
 
+/// Shortest side of a frame in pixels. Video encoders reject smaller ones.
+const MIN_SIDE: u32 = 16;
+
 /// What a video format asks for.
 #[derive(Debug, Clone, Copy)]
 pub struct FrameFormat {
-    /// Longest side of the frames in pixels.
+    /// Longest side of frames that are shaped like the photo, in pixels.
     pub longest_side: u32,
     /// Frames per second.
     pub frames_per_second: u32,
@@ -44,10 +48,9 @@ pub struct Animation {
     background: [u8; 3],
     canvas: Canvas<3>,
     drawn: usize,
-    /// In the order in which they appear, in canvas pixels.
-    words: Vec<PlacedWord>,
-    /// The masks of every pass, by word.
-    masks: Vec<BTreeMap<usize, GlyphMask>>,
+    /// In the order in which they appear. The words are positions in `masks`.
+    placements: Vec<Placement<3>>,
+    masks: BTreeMap<usize, GlyphMask>,
     steps: IntoIter<Step>,
 }
 
@@ -64,14 +67,16 @@ impl Animation {
     ) -> Result<Self> {
         config.validate()?;
 
-        let (width, height) = artwork.photo_size;
-        let scale = format.longest_side as f32 / width.max(height) as f32;
-        let pixels = |side: u32| ((side as f32 * scale).round() as usize).max(1);
-        let (width, height) = (pixels(width), pixels(height));
+        let Timeline { order, steps } =
+            Timeline::new(&artwork.words, config, format.frames_per_second);
+        let photo = artwork.photo_size;
+        let size = config.frame_size.pixels();
+        let (width, height) = size.unwrap_or_else(|| photo_shape(photo, format.longest_side));
 
-        let steps = timeline::plan(&artwork.words, config, format.frames_per_second);
-        let mut words = enlarge(&artwork.words, scale * OVERSAMPLING as f32);
-        timeline::arrange(&mut words, config.style);
+        let area = PhotoArea::centered(photo, (width, height));
+        let (masks, mask_of) = draw_masks(&artwork.words, &render.words, font, area.scale);
+        let placement = |index: usize| area.placement(&artwork.words[index], mask_of[index]);
+        let (width, height) = (width as usize, height as usize);
 
         Ok(Self {
             width,
@@ -79,11 +84,8 @@ impl Animation {
             background: artwork.background,
             canvas: empty_canvas(width, height, artwork.background),
             drawn: 0,
-            masks: words
-                .chunk_by(timeline::is_same_pass)
-                .map(|pass| draw_masks(pass, &render.words, font))
-                .collect(),
-            words,
+            placements: order.into_iter().map(placement).collect(),
+            masks,
             steps: steps.into_iter(),
         })
     }
@@ -100,7 +102,7 @@ impl Animation {
 
     /// The last frame of the build-up, which shows every word.
     pub fn finished(&mut self) -> RgbImage {
-        self.show(self.words.len());
+        self.show(self.placements.len());
         self.reduced()
     }
 
@@ -111,18 +113,7 @@ impl Animation {
             self.drawn = 0;
         }
 
-        let mut start = 0;
-        for (pass, masks) in self.words.chunk_by(timeline::is_same_pass).zip(&self.masks) {
-            let end = start + pass.len();
-            let new = self.drawn.max(start)..count.min(end);
-
-            if !new.is_empty() {
-                let placements: Vec<_> = self.words[new].iter().map(placement).collect();
-                self.canvas.draw(&placements, masks);
-            }
-            start = end;
-        }
-
+        self.canvas.draw(&self.placements[self.drawn..count], &self.masks);
         self.drawn = count;
     }
 
@@ -156,37 +147,67 @@ fn empty_canvas(width: usize, height: usize, background: [u8; 3]) -> Canvas<3> {
     Canvas::new(width * OVERSAMPLING, height * OVERSAMPLING, 1.0, background)
 }
 
-fn enlarge(words: &[PlacedWord], scale: f32) -> Vec<PlacedWord> {
-    let enlarge = |word: &PlacedWord| PlacedWord {
-        x: word.x * scale,
-        y: word.y * scale,
-        font_size: word.font_size * scale,
-        ..*word
-    };
+/// Size of frames shaped like the photo. Video needs even numbers.
+fn photo_shape((width, height): (u32, u32), longest_side: u32) -> (u32, u32) {
+    let scale = longest_side as f32 / width.max(height) as f32;
+    let side = |side: u32| ((side as f32 * scale / 2.0).round() as u32 * 2).max(MIN_SIDE);
 
-    words.iter().map(enlarge).collect()
+    (side(width), side(height))
 }
 
-/// Draws every word that appears in a pass once.
-fn draw_masks(pass: &[PlacedWord], texts: &[String], font: &Font) -> BTreeMap<usize, GlyphMask> {
+/// The part of the canvas that shows the artwork.
+struct PhotoArea {
+    left: f32,
+    top: f32,
+    /// Canvas pixels per photo pixel.
+    scale: f32,
+}
+
+impl PhotoArea {
+    /// Makes the artwork as large as the frame allows.
+    fn centered(photo: (u32, u32), frame: (u32, u32)) -> Self {
+        let (photo_width, photo_height) = (photo.0 as f32, photo.1 as f32);
+        let (width, height) = (frame.0 as f32, frame.1 as f32);
+        let scale = (width / photo_width).min(height / photo_height);
+        let margin = |frame, photo| (frame - photo * scale) / 2.0 * OVERSAMPLING as f32;
+
+        Self {
+            left: margin(width, photo_width),
+            top: margin(height, photo_height),
+            scale: scale * OVERSAMPLING as f32,
+        }
+    }
+
+    fn placement(&self, word: &PlacedWord, mask: usize) -> Placement<3> {
+        Placement {
+            word: mask,
+            x: (self.left + word.x * self.scale).round() as i32,
+            y: (self.top + word.y * self.scale).round() as i32,
+            color: word.color,
+        }
+    }
+}
+
+/// Draws every word once in each of its sizes. Also returns the mask of each placed word.
+fn draw_masks(
+    words: &[PlacedWord],
+    texts: &[String],
+    font: &Font,
+    scale: f32,
+) -> (BTreeMap<usize, GlyphMask>, Vec<usize>) {
+    let mut keys = BTreeMap::new();
     let mut masks = BTreeMap::new();
 
-    for placed in pass {
-        masks
-            .entry(placed.word)
-            .or_insert_with(|| font.rasterize(&texts[placed.word], placed.font_size));
-    }
+    let mask_of = words.iter().map(|placed| {
+        let next = keys.len();
+        *keys.entry((placed.font_size.to_bits(), placed.word)).or_insert_with(|| {
+            masks.insert(next, font.rasterize(&texts[placed.word], placed.font_size * scale));
+            next
+        })
+    });
+    let mask_of = mask_of.collect();
 
-    masks
-}
-
-fn placement(word: &PlacedWord) -> Placement<3> {
-    Placement {
-        word: word.word,
-        x: word.x.round() as i32,
-        y: word.y.round() as i32,
-        color: word.color,
-    }
+    (masks, mask_of)
 }
 
 /// Mean colour of the canvas pixels that make up a pixel of the frame, rounded.

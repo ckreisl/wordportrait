@@ -9,6 +9,7 @@
 //! [`render()`] is the entry point; everything else is a building block.
 
 pub mod animation;
+pub mod animation_config;
 pub mod bands;
 pub mod bitmap;
 pub mod canvas;
@@ -28,8 +29,8 @@ mod turns;
 pub mod window;
 
 pub use animation::{Animation, AnimationFrame, FrameFormat};
+pub use animation_config::{AnimationConfig, FrameSize, Style};
 pub use config::{ColorMode, MAX_DETAIL, RenderConfig};
 pub use error::{Error, Result};
 pub use render::{Artwork, Frame, PassReport, PlacedWord, RenderObserver, render};
 pub use text::Font;
-pub use timeline::{AnimationConfig, Style};

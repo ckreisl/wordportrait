@@ -14,7 +14,7 @@ pub struct Args {
     /// Input image (PNG, JPEG, WebP, TIFF or BMP)
     pub input: PathBuf,
 
-    /// Output file: .png, .jpg, .svg for a vector graphic or .gif for an animation; repeat the option to save several [default: <input name>_words.png in the current folder]
+    /// Output file: .png, .jpg, .svg for a vector graphic or .gif and .mp4 for an animation; repeat the option to save several [default: <input name>_words.png in the current folder]
     #[arg(short, long)]
     pub output: Vec<PathBuf>,
 
