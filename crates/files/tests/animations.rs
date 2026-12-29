@@ -10,6 +10,7 @@ use std::{
 };
 
 use image::{AnimationDecoder, Rgb, RgbImage, codecs::gif::GifDecoder};
+use openh264::{decoder::Decoder, formats::YUVSource};
 use wordportrait_core::{AnimationConfig, ColorMode, Error, Font, RenderConfig, Rendered, render};
 use wordportrait_files::save_artwork;
 
@@ -49,6 +50,30 @@ fn saved_frames(color_mode: ColorMode, background: [u8; 3]) -> Vec<(RgbImage, u3
     frames.into_iter().map(read).collect()
 }
 
+/// The last frame of an MP4, whose data is a list of units, each after its length.
+fn last_frame(video: &[u8]) -> RgbImage {
+    let start = video.windows(4).position(|name| name == b"mdat").unwrap() + 4;
+    let mut data = &video[start..];
+    let mut decoder = Decoder::new().unwrap();
+    let mut last = RgbImage::default();
+
+    while let Some((length, rest)) = data.split_first_chunk() {
+        let (unit, rest) = rest.split_at(u32::from_be_bytes(*length) as usize);
+        if let Some(frame) = decoder.decode(&[&[0, 0, 1], unit].concat()).unwrap() {
+            let (width, height) = frame.dimensions();
+            last = RgbImage::new(width as u32, height as u32);
+            frame.write_rgb8(&mut last);
+        }
+        data = rest;
+    }
+    last
+}
+
+fn count_similar(image: &RgbImage, color: [u8; 3]) -> usize {
+    let is_similar = |pixel: &&Rgb<u8>| pixel.0.iter().zip(color).all(|(a, b)| a.abs_diff(b) < 8);
+    image.pixels().filter(is_similar).count()
+}
+
 #[test]
 fn gifs_last_as_long_as_requested() {
     let frames = saved_frames(ColorMode::Grey, [0; 3]);
@@ -64,10 +89,7 @@ fn gifs_keep_the_colors() {
     let frames = saved_frames(ColorMode::Color, background);
     let last = &frames.last().unwrap().0;
 
-    let is_orange = |pixel: &&Rgb<u8>| {
-        pixel.0.iter().zip([250, 120, 10]).all(|(&value, expected)| value.abs_diff(expected) < 8)
-    };
-    assert!(last.pixels().filter(is_orange).count() > 1000);
+    assert!(count_similar(last, [250, 120, 10]) > 1000);
     assert!(last.pixels().filter(|pixel| pixel.0 == background).count() > 1000);
 }
 
@@ -84,6 +106,19 @@ fn videos_last_as_long_as_requested() {
 
     assert_eq!(&video[4..8], b"ftyp");
     assert_eq!(number(16), 4 * number(12));
+}
+
+#[test]
+fn videos_keep_the_colors() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("a.mp4");
+    let background = [20, 40, 60];
+    save(&path, ColorMode::Color, background);
+    let last = last_frame(&fs::read(&path).unwrap());
+
+    assert_eq!(last.dimensions(), (1080, 540));
+    assert!(count_similar(&last, [250, 120, 10]) > 1000);
+    assert!(count_similar(&last, background) > 1000);
 }
 
 #[test]
