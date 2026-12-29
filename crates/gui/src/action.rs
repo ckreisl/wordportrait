@@ -16,6 +16,10 @@ pub enum Action {
     ClearRecent,
     /// Save the finished artwork.
     SaveArtwork,
+    /// Set up an animation of the artwork and save it.
+    ExportAnimation,
+    /// Stop the export that is running.
+    CancelExport,
     /// Close the application.
     Quit,
     /// Take back the last change of a setting.
@@ -79,7 +83,7 @@ impl ActionState {
     /// Whether `action` can be performed now.
     pub fn is_enabled(&self, action: Action) -> bool {
         match action {
-            Action::SaveArtwork => self.can_save,
+            Action::SaveArtwork | Action::ExportAnimation => self.can_save,
             Action::Undo => self.can_undo,
             Action::Redo => self.can_redo,
             Action::ResetSettings => self.can_reset,
@@ -117,11 +121,12 @@ const fn command_shift(key: Key) -> KeyboardShortcut {
 /// All shortcuts. The first one of an action is shown to the user.
 ///
 /// Matching ignores additional modifiers, so shortcuts with Shift come first.
-pub const SHORTCUTS: [(KeyboardShortcut, Action); 17] = [
+pub const SHORTCUTS: [(KeyboardShortcut, Action); 18] = [
     (command_shift(Key::O), Action::ToggleOriginal),
     (command_shift(Key::Z), Action::Redo),
     (command(Key::O), Action::OpenPhoto),
     (command(Key::S), Action::SaveArtwork),
+    (command(Key::E), Action::ExportAnimation),
     (command(Key::Z), Action::Undo),
     (command(Key::Y), Action::Redo),
     (command(Key::R), Action::Render),
@@ -145,6 +150,8 @@ impl Action {
             Self::OpenRecent(_) => "Open recent",
             Self::ClearRecent => "Clear list",
             Self::SaveArtwork => "Save as…",
+            Self::ExportAnimation => "Export animation…",
+            Self::CancelExport => "Cancel export",
             Self::Quit => "Quit",
             Self::Undo => "Undo",
             Self::Redo => "Redo",
@@ -171,6 +178,8 @@ impl Action {
             Self::OpenRecent(_) => icons::CLOCK_COUNTER_CLOCKWISE,
             Self::ClearRecent => icons::TRASH,
             Self::SaveArtwork => icons::FLOPPY_DISK,
+            Self::ExportAnimation => icons::FILM_STRIP,
+            Self::CancelExport => icons::X,
             Self::Quit => icons::SIGN_OUT,
             Self::Undo => icons::ARROW_U_UP_LEFT,
             Self::Redo => icons::ARROW_U_UP_RIGHT,

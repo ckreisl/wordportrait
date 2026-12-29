@@ -8,11 +8,13 @@ use eframe::{
     glow::Context as Context3d,
 };
 
+use wordportrait_files::OutputFormat;
+
 use crate::{
     action::{Action, ActionState},
     canvas::Shown,
-    dialog::Dialog,
-    files::{FileEvent, Files, Photo},
+    dialog::{Decision, Dialog, Dialogs},
+    files::{FileEvent, Files, Photo, STILL_SAVING},
     history::History,
     menu,
     notice::Notice,
@@ -36,7 +38,7 @@ pub struct App {
     recent: RecentPhotos,
 
     is_panel_open: bool,
-    dialog: Option<Dialog>,
+    dialogs: Dialogs,
     notice: Option<Notice>,
 }
 
@@ -58,7 +60,7 @@ impl App {
             photo: None,
             recent: RecentPhotos::default(),
             is_panel_open: true,
-            dialog: None,
+            dialogs: Dialogs::default(),
             notice: None,
         };
 
@@ -99,7 +101,9 @@ impl App {
                 }
             }
             Action::ClearRecent => self.recent.clear(),
-            Action::SaveArtwork => self.ask_target(),
+            Action::SaveArtwork => self.ask_target(OutputFormat::Png),
+            Action::ExportAnimation => self.dialogs.open(Dialog::Export),
+            Action::CancelExport => self.files.cancel_export(),
             Action::Quit => context.send_viewport_cmd(ViewportCommand::Close),
             Action::Undo => self.history.undo(&mut self.settings),
             Action::Redo => self.history.redo(&mut self.settings),
@@ -110,8 +114,8 @@ impl App {
             Action::OpenFont => self.files.ask_font(),
             Action::ResetSettings => self.settings = Settings::default(),
             Action::TogglePanel => self.is_panel_open = !self.is_panel_open,
-            Action::ShowShortcuts => self.dialog = Some(Dialog::Shortcuts),
-            Action::ShowAbout => self.dialog = Some(Dialog::About),
+            Action::ShowShortcuts => self.dialogs.open(Dialog::Shortcuts),
+            Action::ShowAbout => self.dialogs.open(Dialog::About),
             Action::ToggleCompare
             | Action::ToggleOriginal
             | Action::ZoomIn
@@ -131,9 +135,9 @@ impl App {
         self.files.open_photo(context, path, self.settings.config.background);
     }
 
-    fn ask_target(&mut self) {
+    fn ask_target(&mut self, format: OutputFormat) {
         if let (Some(finished), Some(photo)) = (self.renderer.finished(), &self.photo) {
-            self.files.ask_target(finished, photo);
+            self.files.ask_target(finished, &photo.path, format, &self.dialogs.export.config);
         }
     }
 
@@ -173,7 +177,7 @@ impl App {
     }
 
     fn handle_shortcuts(&mut self, context: &Context) {
-        if self.dialog.is_some() || self.files.is_asking() {
+        if self.dialogs.is_open() || self.files.is_asking() {
             return;
         }
 
@@ -202,14 +206,9 @@ impl App {
 
     fn show_bars(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
         let frame = theme::bar_frame(ui.style());
-        let file_work = if self.files.is_loading() {
-            Some("Loading photo…")
-        } else {
-            self.files.is_saving().then_some("Saving…")
-        };
         let status = Status {
             render: self.renderer.state(),
-            file_work,
+            file_work: self.files.work(),
             zoom_percent: self.photo.as_ref().map(|photo| photo.canvas.zoom_percent(ui.ctx())),
         };
 
@@ -255,6 +254,12 @@ impl App {
 
 impl eframe::App for App {
     fn logic(&mut self, context: &Context, _: &mut Frame) {
+        if context.input(|input| input.viewport().close_requested())
+            && !self.files.confirm_closing()
+        {
+            context.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.notice = Some(Notice::warning(STILL_SAVING.to_owned()));
+        }
         self.handle_shortcuts(context);
         self.collect_files(context);
         self.collect_preview(context);
@@ -269,8 +274,8 @@ impl eframe::App for App {
             .frame(theme::canvas_frame(ui.visuals()))
             .show(ui, |ui| self.show_image(ui, &state))
             .inner;
-        if self.dialog.is_some_and(|dialog| dialog.show(ui.ctx())) {
-            self.dialog = None;
+        if self.dialogs.show(ui.ctx()) == Some(Decision::Export) {
+            self.ask_target(self.dialogs.export.format);
         }
 
         if let Some(action) = bars.or(panel).or(image) {

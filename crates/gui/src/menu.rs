@@ -101,7 +101,8 @@ fn show_file(ui: &mut Ui, state: &ActionState, recent: &[PathBuf]) -> Option<Act
         });
     });
 
-    let rest = [None, Some(Action::SaveArtwork), None, Some(Action::Quit)];
+    let rest =
+        [None, Some(Action::SaveArtwork), Some(Action::ExportAnimation), None, Some(Action::Quit)];
     chosen.or(show_entries(ui, state, &rest))
 }
 

@@ -23,3 +23,14 @@ brighten = 0.0               # stronger colors to make up for gaps, 0 to 1
 # scale = 2                  # image size as a multiple of the photo; follows detail
 max_megapixels = 25.0
 parallel = true              # never changes the result
+
+# Only for animations, such as -o portrait.gif or -o portrait.mp4.
+[animation]
+style = "scatter"            # order of the words; or "sweep" or "passes"
+frame_size = "photo"         # or "phone", "portrait" or "square"
+duration = 6.0               # seconds until all words are there
+hold = 2.0                   # seconds for which the finished artwork stays
+boomerang = false            # let the words disappear again, at double speed
+zoom = false                 # start close to a large word and pull back
+reveal = false               # start with the photo and fade it out
+no_loop = false              # play a GIF only once

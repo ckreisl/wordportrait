@@ -11,26 +11,29 @@ use clap::ValueEnum;
 use serde::Deserialize;
 use wordportrait_core::{ColorMode, RenderConfig};
 
+use crate::animation::AnimationSettings;
+
 /// Declares every setting once, together with the code that merges them.
 macro_rules! settings {
-    ($($(#[$attribute:meta])* $name:ident: $type:ty,)*) => {
+    ($group:ident { $($(#[$attribute:meta])* $name:ident: $type:ty,)* }) => {
         /// Settings as given by the user; `None` means "not given".
-        #[derive(Debug, Default, clap::Args, Deserialize)]
+        #[derive(Debug, Default, clap::Args, serde::Deserialize)]
         #[serde(deny_unknown_fields)]
-        pub struct Settings {
+        pub struct $group {
             $($(#[$attribute])* pub $name: Option<$type>,)*
         }
 
-        impl Settings {
+        impl $group {
             /// Fills settings that were not given with those of `fallback`.
-            fn or(self, fallback: Self) -> Self {
+            pub fn or(self, fallback: Self) -> Self {
                 Self { $($name: self.$name.or(fallback.$name),)* }
             }
         }
     };
 }
+pub(crate) use settings;
 
-settings! {
+settings! { Settings {
     /// Word or phrase; repeat the option to use several in rotation [default: Genius]
     #[arg(short, long)]
     text: Vec<String>,
@@ -94,7 +97,11 @@ settings! {
     /// Use all processor cores; never changes the result [default: true]
     #[arg(short, long, value_name = "true|false")]
     parallel: bool,
-}
+
+    /// Settings for GIF and MP4 output.
+    #[command(flatten)]
+    animation: AnimationSettings,
+} }
 
 impl Settings {
     /// Reads a TOML file. A relative font path starts at the file's folder.
@@ -116,8 +123,12 @@ impl Settings {
     /// Weights belong to the words next to them, so new words leave those of the file behind.
     pub fn or_from_file(self, file: Self) -> Self {
         let weights = file.weights.filter(|_| self.text.is_none());
+        let animation = match (self.animation, file.animation) {
+            (Some(flags), Some(file)) => Some(flags.or(file)),
+            (flags, file) => flags.or(file),
+        };
 
-        self.or(Self { weights, ..file })
+        Self { animation, ..self }.or(Self { weights, animation: None, ..file })
     }
 
     /// Applies the settings on top of the defaults.
@@ -193,6 +204,8 @@ impl TryFrom<String> for HexColor {
 
 #[cfg(test)]
 mod tests {
+    use wordportrait_core::AnimationConfig;
+
     use super::*;
 
     #[test]
@@ -208,8 +221,10 @@ mod tests {
     #[test]
     fn the_example_file_shows_the_defaults() {
         let example = include_str!("../../../examples/settings.toml");
-        let settings: Settings = toml::from_str(example).unwrap();
+        let mut settings: Settings = toml::from_str(example).unwrap();
+        let animation = settings.animation.take().unwrap();
 
+        assert_eq!(animation.into_config(), AnimationConfig::default());
         assert_eq!(settings.into_config(), RenderConfig::default());
     }
 
@@ -224,6 +239,16 @@ mod tests {
         assert_eq!(weights(Settings::default()), Some(vec![70.0, 2.5]));
         assert_eq!(weights(new_words), None);
         assert_eq!(weights(new_weights), Some(vec![1.0, 9.0]));
+    }
+
+    #[test]
+    fn animation_settings_are_merged_one_by_one() {
+        let animation = AnimationSettings { hold: Some(1.0), ..Default::default() };
+        let flags = Settings { animation: Some(animation), ..Default::default() };
+        let file = toml::from_str("[animation]\nhold = 5.0\nboomerang = true").unwrap();
+        let merged = flags.or_from_file(file).animation.unwrap().into_config();
+
+        assert_eq!((merged.hold, merged.boomerang), (1.0, true));
     }
 
     #[test]

@@ -4,12 +4,21 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::Context;
 use egui_file_dialog::{DialogState, FileDialog};
-use wordportrait_files::PHOTO_EXTENSIONS;
+use wordportrait_files::{OutputFormat, PHOTO_EXTENSIONS};
 
 use crate::file_dialog;
 
 const IMAGE_FILTER: &str = "Images";
 const FONT_FILTER: &str = "Fonts";
+
+/// Names and extensions of the file types an artwork can be saved as.
+const SAVE_TYPES: [(OutputFormat, &str, &str); 5] = [
+    (OutputFormat::Png, "PNG image", "png"),
+    (OutputFormat::Jpeg, "JPEG image", "jpg"),
+    (OutputFormat::Svg, "SVG vector graphic", "svg"),
+    (OutputFormat::Mp4, "MP4 video", "mp4"),
+    (OutputFormat::Gif, "GIF animation", "gif"),
+];
 
 /// A file the user has chosen, by purpose.
 pub enum Picked {
@@ -31,11 +40,10 @@ impl Default for Picker {
     fn default() -> Self {
         let dialog = file_dialog::new()
             .add_file_filter_extensions(IMAGE_FILTER, PHOTO_EXTENSIONS.to_vec())
-            .add_file_filter_extensions(FONT_FILTER, vec!["ttf", "otf"])
-            .add_save_extension("PNG image", "png")
-            .add_save_extension("JPEG image", "jpg")
-            .add_save_extension("SVG vector graphic", "svg")
-            .default_save_extension("PNG image");
+            .add_file_filter_extensions(FONT_FILTER, vec!["ttf", "otf"]);
+        let dialog = SAVE_TYPES.iter().fold(dialog, |dialog, (_, name, extension)| {
+            dialog.add_save_extension(name, extension)
+        });
 
         Self { dialog, wrap: Picked::Photo }
     }
@@ -52,13 +60,18 @@ impl Picker {
         self.ask("Choose font", FONT_FILTER, Picked::Font);
     }
 
-    /// Asks where to save the artwork made from `photo`.
-    pub fn ask_target(&mut self, photo: &Path) {
+    /// Asks where to save the artwork made from `photo`, and suggests a format.
+    pub fn ask_target(&mut self, photo: &Path, format: OutputFormat) {
+        let (_, name, extension) = SAVE_TYPES
+            .into_iter()
+            .find(|(listed, ..)| *listed == format)
+            .expect("all formats are listed");
         let stem = photo.file_stem().unwrap_or_default().to_string_lossy();
         let config = self.dialog.config_mut();
 
         config.title = Some("Save artwork".to_owned());
-        config.default_file_name = format!("{stem}_words.png");
+        config.default_file_name = format!("{stem}_words.{extension}");
+        config.default_save_extension = Some(name.to_owned());
         if let Some(folder) = photo.parent().filter(|folder| folder.is_dir()) {
             config.initial_directory = folder.to_path_buf();
         }

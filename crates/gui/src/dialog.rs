@@ -1,8 +1,8 @@
-//! Dialogs with information about the application.
+//! Dialogs on top of the application.
 
 use eframe::egui::{Align, Context, Frame, Grid, Id, Layout, Modal, RichText, Ui};
 
-use crate::action::SHORTCUTS;
+use crate::{action::SHORTCUTS, export::Export};
 
 /// Mouse and touch gestures that work on the image.
 const GESTURES: [(&str, &str); 3] =
@@ -15,11 +15,51 @@ pub enum Dialog {
     Shortcuts,
     /// Describes the application.
     About,
+    /// Sets up an animation.
+    Export,
+}
+
+/// How the user ended a dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Decision {
+    /// Nothing more to do.
+    Close,
+    /// Save the animation.
+    Export,
+}
+
+/// The dialog that is open, if any, and what the user entered.
+#[derive(Default)]
+pub struct Dialogs {
+    current: Option<Dialog>,
+    /// The settings of the next animation.
+    pub export: Export,
+}
+
+impl Dialogs {
+    /// Opens a dialog.
+    pub fn open(&mut self, dialog: Dialog) {
+        self.current = Some(dialog);
+    }
+
+    /// Whether a dialog covers the application.
+    pub fn is_open(&self) -> bool {
+        self.current.is_some()
+    }
+
+    /// Draws the dialog and returns the decision that closed it.
+    pub fn show(&mut self, context: &Context) -> Option<Decision> {
+        let decision = self.current?.show(context, &mut self.export);
+        if decision.is_some() {
+            self.current = None;
+        }
+        decision
+    }
 }
 
 impl Dialog {
-    /// Draws the dialog and returns whether the user wants to close it.
-    pub fn show(self, context: &Context) -> bool {
+    /// Returns nothing while the dialog stays open.
+    fn show(self, context: &Context, export: &mut Export) -> Option<Decision> {
         let modal = Modal::new(Id::unique("dialog"));
         let frame = Frame::popup(&context.global_style()).inner_margin(16.0);
         let response = modal.frame(frame).show(context, |ui| {
@@ -27,14 +67,22 @@ impl Dialog {
             match self {
                 Self::Shortcuts => show_shortcuts(ui),
                 Self::About => show_about(ui),
+                Self::Export => return export.show(ui),
             }
             ui.add_space(12.0);
-            ui.with_layout(Layout::right_to_left(Align::Min), |ui| ui.button("Close").clicked())
-                .inner
+            show_close(ui)
         });
 
-        response.inner || response.should_close()
+        let is_closed = response.should_close();
+        response.inner.or(is_closed.then_some(Decision::Close))
     }
+}
+
+fn show_close(ui: &mut Ui) -> Option<Decision> {
+    let layout = Layout::right_to_left(Align::Min);
+    let is_clicked = ui.with_layout(layout, |ui| ui.button("Close").clicked()).inner;
+
+    is_clicked.then_some(Decision::Close)
 }
 
 fn show_shortcuts(ui: &mut Ui) {

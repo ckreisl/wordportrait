@@ -25,6 +25,12 @@ impl<const C: usize> Canvas<C> {
         Self { raster: Raster::filled(width, height, background), scale }
     }
 
+    /// Removes everything that was drawn. Faster than a new canvas, whose memory is slow to
+    /// use for the first time.
+    pub fn clear(&mut self, background: [u8; C]) {
+        self.raster.fill(background);
+    }
+
     /// The image drawn so far.
     pub fn raster(&self) -> &Raster<C> {
         &self.raster

@@ -14,7 +14,7 @@ use std::{
 use eframe::egui::ColorImage;
 use image::DynamicImage;
 use wordportrait_core::{
-    Artwork, Error, Font, Frame, PassReport, RenderConfig, RenderObserver, render,
+    Artwork, Error, Font, Frame, PassReport, RenderConfig, RenderObserver, Rendered, render,
 };
 
 use crate::preview::{FINAL_SIDE, to_texture_image};
@@ -48,6 +48,14 @@ pub struct Finished {
     pub job: Job,
     /// How long it took.
     pub elapsed: Duration,
+}
+
+impl Finished {
+    /// Borrows the artwork with the exact settings, font and photo used for this render.
+    pub fn rendered(&self) -> Rendered<'_> {
+        let Job { photo, config, font } = &self.job;
+        Rendered { artwork: &self.artwork, photo, config, font }
+    }
 }
 
 /// News about the current render.

@@ -57,6 +57,15 @@ It consists of 24,636 words. Runtime: 0.6 s on a laptop.
 Each picture names the option that matters most. All of them also use `--brighten 0.5`,
 and most a higher `--detail`. Everything is available in the desktop application too.
 
+You can also save how the portrait builds up, as a video or a GIF:
+
+<p align="center">
+  <img src="docs/images/zoom.gif" width="400" alt="Animation: the view pulls back from a single word until the whole portrait is visible">
+</p>
+
+This one uses the settings of the first picture and `--zoom -o portrait.mp4`. It was made
+smaller and turned into a GIF for this page.
+
 ## Download
 
 Get the latest version from the
@@ -101,7 +110,8 @@ change can be undone.
 To use your own font, choose it in the settings or drop the file onto the window.
 
 "Save as…" writes a PNG, JPEG or SVG file. Choose SVG for a vector graphic, which stays
-sharp at any size.
+sharp at any size. "Export animation…", the film icon next to it, writes an MP4 video or
+a GIF that shows how the portrait builds up, also in the shape of a phone screen.
 
 For large photos, switch off "Auto render": the portrait then changes only when you
 press "Render".
@@ -128,7 +138,18 @@ Photos can be PNG, JPEG, WebP, TIFF or BMP files.
 | Finer detail, up to 8 | `--detail 4` |
 | Brighter words | `--brighten 0.5` |
 | Vector graphic | `-o portrait.svg` |
-| Watch it develop | `--snapshots passes/` |
+| Animation | `-o portrait.gif` |
+| Video for phones | `-o portrait.mp4 --frame-size phone` |
+| Image and animation | `-o portrait.png -o portrait.gif` |
+| Image after every pass | `--snapshots passes/` |
+
+An animation shows how the portrait builds up from large to small words. `--duration` sets
+the seconds until it is complete and `--hold` how long it then stays. `--boomerang` lets
+the words disappear again, and `--style` changes the order in which they appear.
+`--zoom` starts close to a large word and pulls back until the whole portrait is visible;
+use it with `.mp4`, as a `.gif` gets very large. `--reveal` starts with the photo and fades
+it out while the words appear.
+`--frame-size` fits the portrait into a `phone` (9:16), `portrait` (4:5) or `square` frame.
 
 Run `wordportrait --help` for all options. They can also be stored in a TOML
 file, see [examples/settings.toml](examples/settings.toml). Command line options
@@ -163,7 +184,8 @@ words can follow fine shapes. Each pass then uses one font size, from large to s
 ## Build it yourself
 
 You need [Rust](https://rustup.rs) 1.95 or newer. Without the desktop application,
-1.88 is enough.
+1.88 is enough. The video encoder also needs a C++ compiler. If `nasm` is installed as
+well, it is about twice as fast on Intel and AMD processors.
 
 ```sh
 make build

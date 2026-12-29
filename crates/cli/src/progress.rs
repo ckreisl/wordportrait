@@ -53,6 +53,14 @@ impl Progress {
     }
 }
 
+/// Shows how much of an animation is saved, in percent. Invisible until it is moved.
+pub fn saving_bar(quiet: bool) -> Result<ProgressBar> {
+    let bar = if quiet { ProgressBar::hidden() } else { ProgressBar::new(100) };
+    let style = ProgressStyle::with_template("{bar:30} saving animation, {pos} %")?;
+
+    Ok(bar.with_style(style))
+}
+
 impl RenderObserver for Progress {
     fn pass_finished(&mut self, report: &PassReport<'_>) -> ControlFlow<()> {
         self.bar.set_length(report.total as u64);

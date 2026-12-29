@@ -1,12 +1,17 @@
 //! Loads photos and fonts, and saves artworks. Shared by all user interfaces.
 
+mod gif;
 mod jpeg;
+mod mp4;
+mod save;
 
-use std::{fs, io::Cursor, path::Path};
+use std::{fs, path::Path};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
-use wordportrait_core::{Artwork, Font, RenderConfig, svg};
+use wordportrait_core::Font;
+
+pub use save::{Progress, save_artwork, save_new_artwork};
 
 /// Extensions of the file types that photos can be loaded from.
 ///
@@ -22,6 +27,10 @@ pub enum OutputFormat {
     Jpeg,
     /// Vector graphic.
     Svg,
+    /// Animation of the words as they appear, as an image.
+    Gif,
+    /// The same animation as a video.
+    Mp4,
 }
 
 impl OutputFormat {
@@ -33,8 +42,15 @@ impl OutputFormat {
             "png" => Ok(Self::Png),
             "jpg" | "jpeg" => Ok(Self::Jpeg),
             "svg" => Ok(Self::Svg),
-            _ => bail!("{} must end in .png, .jpg, .jpeg or .svg", path.display()),
+            "gif" => Ok(Self::Gif),
+            "mp4" => Ok(Self::Mp4),
+            _ => bail!("{} must end in .png, .jpg, .jpeg, .svg, .gif or .mp4", path.display()),
         }
+    }
+
+    /// Whether the file shows how the artwork builds up.
+    pub fn is_animated(self) -> bool {
+        matches!(self, Self::Gif | Self::Mp4)
     }
 }
 
@@ -82,48 +98,6 @@ pub fn load_font(path: &Path) -> Result<Font> {
     Font::from_bytes(bytes).with_context(context)
 }
 
-/// Saves an artwork in the format given by the file extension.
-///
-/// `config` and `font` must be the ones the artwork was rendered with.
-pub fn save_artwork(
-    path: &Path,
-    artwork: &Artwork,
-    config: &RenderConfig,
-    font: &Font,
-) -> Result<()> {
-    let format = OutputFormat::from_path(path)?;
-
-    let save = || -> Result<()> {
-        // An existing file is touched only once its replacement is complete.
-        let mut contents = Cursor::new(Vec::new());
-
-        match format {
-            OutputFormat::Png => artwork.image.write_to(&mut contents, ImageFormat::Png)?,
-            OutputFormat::Jpeg => {
-                check_jpeg_size(&artwork.image)?;
-                artwork.image.write_to(&mut contents, ImageFormat::Jpeg)?;
-            }
-            OutputFormat::Svg => svg::write(&mut contents, artwork, config, font)?,
-        }
-
-        Ok(fs::write(path, contents.into_inner())?)
-    };
-
-    save().with_context(|| format!("could not write {}", path.display()))
-}
-
-fn check_jpeg_size(image: &DynamicImage) -> Result<()> {
-    let longest = image.width().max(image.height());
-
-    ensure!(
-        longest <= u32::from(u16::MAX),
-        "JPEG images can be at most {} pixels wide and high, but this one has {longest}; \
-         save it as PNG or SVG, or choose a smaller image size",
-        u16::MAX
-    );
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,6 +109,8 @@ mod tests {
         assert_eq!(format("a.PNG"), Some(OutputFormat::Png));
         assert_eq!(format("a.b.jpeg"), Some(OutputFormat::Jpeg));
         assert_eq!(format("a.svg"), Some(OutputFormat::Svg));
+        assert_eq!(format("a.gif"), Some(OutputFormat::Gif));
+        assert_eq!(format("a.mp4"), Some(OutputFormat::Mp4));
         assert_eq!(format("svg"), None);
     }
 }
