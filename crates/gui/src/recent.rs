@@ -64,7 +64,7 @@ mod tests {
             recent.add(Path::new(name));
         }
 
-        assert_eq!(recent.paths(), [PathBuf::from("/a"), PathBuf::from("/b")]);
+        assert_eq!(recent.paths(), [full(Path::new("/a")), full(Path::new("/b"))]);
     }
 
     #[test]
@@ -75,6 +75,6 @@ mod tests {
         }
 
         assert_eq!(recent.paths().len(), MAX_COUNT);
-        assert_eq!(recent.paths()[0], PathBuf::from("/19"));
+        assert_eq!(recent.paths()[0], full(Path::new("/19")));
     }
 }
