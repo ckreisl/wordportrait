@@ -101,6 +101,7 @@ fn problems_are_explained() {
 
     assert_fails_with(&run(&["missing.png"]), "missing.png");
     assert_fails_with(&run(&["photo.png", "-o", "out.mov"]), "must end in");
+    assert_fails_with(&run(&["photo.png", "-o", "no/a.mp4"]), "folder no does not exist");
     assert_fails_with(&run(&["photo.png", "--scale", "0"]), "scale");
     assert_fails_with(&run(&["photo.png", "--text", "漢"]), "no glyph");
     assert_fails_with(&run(&["photo.png", "--font", "photo.png"]), "font");

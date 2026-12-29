@@ -78,6 +78,12 @@ fn check_outputs(args: &Args, outputs: &[PathBuf]) -> Result<()> {
 
     for output in outputs {
         has_animation |= OutputFormat::from_path(output)?.is_animated();
+
+        // A plain file name has an empty parent.
+        let folder = output.parent().filter(|folder| !folder.as_os_str().is_empty());
+        if let Some(folder) = folder {
+            ensure!(folder.is_dir(), "the folder {} does not exist", folder.display());
+        }
         ensure!(
             args.force || !output.exists(),
             "{} already exists; use --force to replace it",
