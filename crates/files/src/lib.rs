@@ -102,44 +102,49 @@ pub type Progress<'a> = dyn Fn(f32) -> ControlFlow<()> + Sync + 'a;
 /// Saves an artwork in the format given by the file extension.
 ///
 /// `animation` matters only for animated formats. Only they take long enough to use `progress`.
+/// An existing file is touched only once its replacement is complete.
 pub fn save_artwork(
     path: &Path,
     rendered: Rendered<'_>,
     animation: &AnimationConfig,
     progress: &Progress<'_>,
 ) -> Result<()> {
-    let Rendered { artwork, config, font, .. } = rendered;
     let format = OutputFormat::from_path(path)?;
+    let context = || format!("could not write {}", path.display());
 
+    let contents = encode(format, rendered, animation, progress).with_context(context)?;
+    fs::write(path, contents).with_context(context)
+}
+
+/// The contents of a file that shows the artwork.
+fn encode(
+    format: OutputFormat,
+    rendered: Rendered<'_>,
+    animation: &AnimationConfig,
+    progress: &Progress<'_>,
+) -> Result<Vec<u8>> {
+    let Rendered { artwork, config, font, .. } = rendered;
     let animate = |format| Animation::new(rendered, animation, format);
+    let mut contents = Cursor::new(Vec::new());
 
-    let save = || -> Result<()> {
-        // An existing file is touched only once its replacement is complete.
-        let mut contents = Cursor::new(Vec::new());
-
-        match format {
-            OutputFormat::Png => artwork.image.write_to(&mut contents, ImageFormat::Png)?,
-            OutputFormat::Jpeg => {
-                check_jpeg_size(&artwork.image)?;
-                artwork.image.write_to(&mut contents, ImageFormat::Jpeg)?;
-            }
-            OutputFormat::Svg => svg::write(&mut contents, artwork, config, font)?,
-            OutputFormat::Gif => {
-                let frames = animate(gif::FORMAT)?;
-                let write = || gif::write(frames, config.color_mode, animation.repeat, progress);
-                contents = Cursor::new(with_cores(config.parallel, write)?);
-            }
-            OutputFormat::Mp4 => {
-                let frames = animate(mp4::FORMAT)?;
-                contents =
-                    Cursor::new(with_cores(config.parallel, || mp4::write(frames, progress))?);
-            }
+    match format {
+        OutputFormat::Png => artwork.image.write_to(&mut contents, ImageFormat::Png)?,
+        OutputFormat::Jpeg => {
+            check_jpeg_size(&artwork.image)?;
+            artwork.image.write_to(&mut contents, ImageFormat::Jpeg)?;
         }
+        OutputFormat::Svg => svg::write(&mut contents, artwork, config, font)?,
+        OutputFormat::Gif => {
+            return with_cores(config.parallel, || {
+                gif::write(animate(gif::FORMAT)?, config.color_mode, animation.repeat, progress)
+            });
+        }
+        OutputFormat::Mp4 => {
+            return with_cores(config.parallel, || mp4::write(animate(mp4::FORMAT)?, progress));
+        }
+    }
 
-        Ok(fs::write(path, contents.into_inner())?)
-    };
-
-    save().with_context(|| format!("could not write {}", path.display()))
+    Ok(contents.into_inner())
 }
 
 fn check_jpeg_size(image: &DynamicImage) -> Result<()> {

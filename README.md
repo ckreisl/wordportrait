@@ -184,7 +184,8 @@ words can follow fine shapes. Each pass then uses one font size, from large to s
 ## Build it yourself
 
 You need [Rust](https://rustup.rs) 1.95 or newer. Without the desktop application,
-1.88 is enough. The video encoder also needs a C++ compiler.
+1.88 is enough. The video encoder also needs a C++ compiler. If `nasm` is installed as
+well, it is about twice as fast on Intel and AMD processors.
 
 ```sh
 make build

@@ -19,13 +19,12 @@ fn animate(settings: &RenderConfig, config: &AnimationConfig) -> (Artwork, Vec<R
     let (photo, font) = (support::portrait(300, 400), Font::default());
     let artwork = render(&photo, settings, &font, &mut ()).unwrap();
     let rendered = Rendered { artwork: &artwork, photo: &photo, config: settings, font: &font };
-    let mut animation = Animation::new(rendered, config, FORMAT).unwrap();
+    let animation = Animation::new(rendered, config, FORMAT).unwrap();
 
-    assert_eq!(animation.progress(), 0.0);
-
-    let images = animation.by_ref().map(|AnimationFrame { image, .. }| image).collect();
-    assert_eq!(animation.progress(), 1.0);
-    (artwork, images)
+    let frame_count = animation.frame_count();
+    let frames: Vec<AnimationFrame> = animation.collect();
+    assert_eq!(frames.iter().map(|frame| frame.repeats).sum::<u32>(), frame_count);
+    (artwork, frames.into_iter().map(|frame| frame.image).collect())
 }
 
 fn difference(a: &RgbImage, b: &RgbImage) -> f64 {

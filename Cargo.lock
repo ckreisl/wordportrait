@@ -4642,6 +4642,7 @@ dependencies = [
  "image",
  "muxide",
  "openh264",
+ "rayon",
  "tempfile",
  "wordportrait-core",
 ]

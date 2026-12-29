@@ -17,6 +17,7 @@ gif = { version = "0.14.2", default-features = false, features = ["std"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png", "tiff", "webp"] }
 muxide = { version = "0.5.0", default-features = false }
 openh264 = "0.9.10"
+rayon = "1.12.0"
 wordportrait-core.workspace = true
 
 [dev-dependencies]

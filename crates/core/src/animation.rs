@@ -54,7 +54,7 @@ pub struct Animation<'a> {
     camera: Camera,
     backdrop: Option<Backdrop>,
     steps: IntoIter<Step>,
-    step_count: usize,
+    frame_count: u32,
 }
 
 impl<'a> Animation<'a> {
@@ -95,13 +95,13 @@ impl<'a> Animation<'a> {
             width,
             height,
             background: *background,
-            canvas: empty_canvas(width, height, *background),
+            canvas: Canvas::new(canvas_size.0, canvas_size.1, 1.0, *background),
             drawn: 0,
-            placed: scene.place(camera.view(1.0)),
+            placed: scene.place(camera.view(1.0), artwork.words.len()),
             scene,
             camera,
             backdrop,
-            step_count: steps.len(),
+            frame_count: steps.iter().map(|step| step.frames).sum(),
             steps: steps.into_iter(),
         })
     }
@@ -111,9 +111,9 @@ impl<'a> Animation<'a> {
         (self.width as u32, self.height as u32)
     }
 
-    /// The part of the animation that is drawn, from 0 to 1.
-    pub fn progress(&self) -> f32 {
-        1.0 - self.steps.len() as f32 / self.step_count as f32
+    /// Number of frames, including repeated ones.
+    pub fn frame_count(&self) -> u32 {
+        self.frame_count
     }
 
     /// RGB colour behind the words.
@@ -138,13 +138,13 @@ impl<'a> Animation<'a> {
     /// Changes the canvas so that it shows the first `count` words from a camera position.
     fn show(&mut self, count: usize, camera: f32) {
         let view = self.camera.view(camera);
-        let has_moved = view != self.placed.view;
+        let is_placed = view == self.placed.view && count <= self.placed.placements.len();
 
-        if has_moved {
-            self.placed = self.scene.place(view);
+        if !is_placed {
+            self.placed = self.scene.place(view, count);
         }
-        if has_moved || count < self.drawn {
-            self.canvas = empty_canvas(self.width, self.height, self.background);
+        if !is_placed || count < self.drawn {
+            self.canvas.clear(self.background);
             self.drawn = 0;
         }
 
@@ -184,10 +184,6 @@ impl Iterator for Animation<'_> {
     }
 }
 
-fn empty_canvas(width: usize, height: usize, background: [u8; 3]) -> Canvas<3> {
-    Canvas::new(width * OVERSAMPLING, height * OVERSAMPLING, 1.0, background)
-}
-
 /// Size of frames shaped like the photo. Video needs even numbers.
 fn photo_shape((width, height): (u32, u32), longest_side: u32) -> (u32, u32) {
     let scale = longest_side as f32 / width.max(height) as f32;
@@ -204,22 +200,26 @@ struct Scene<'a> {
 }
 
 impl Scene<'_> {
-    /// Finds the places of all words. Every word is drawn once in each of its sizes.
-    fn place(&self, view: View) -> Placed {
+    /// Finds the places of the first `count` words. Every word is drawn once in each of its
+    /// sizes.
+    fn place(&self, view: View, count: usize) -> Placed {
         let mut names = BTreeMap::new();
-        let mut masks = BTreeMap::new();
+        let mut sizes = Vec::new();
 
         let place = |placed: &PlacedWord| {
-            let next = names.len();
             let key = (placed.font_size.to_bits(), placed.word);
             let mask = *names.entry(key).or_insert_with(|| {
-                let size = placed.font_size * view.scale;
-                masks.insert(next, self.font.rasterize(&self.texts[placed.word], size));
-                next
+                sizes.push((&self.texts[placed.word], placed.font_size * view.scale));
+                sizes.len() - 1
             });
             view.placement(placed, mask)
         };
-        let placements = self.words.iter().map(place).collect();
+        let placements = self.words[..count].iter().map(place).collect();
+
+        let rasterize = |(mask, &(text, size)): (usize, &(&String, f32))| {
+            (mask, self.font.rasterize(text, size))
+        };
+        let masks = sizes.par_iter().enumerate().map(rasterize).collect();
 
         Placed { view, placements, masks }
     }

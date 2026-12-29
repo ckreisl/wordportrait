@@ -6,7 +6,8 @@ use anyhow::Result;
 use color_quant::NeuQuant;
 use gif::{DisposalMethod, Encoder, Frame, Repeat};
 use image::{Rgb, RgbImage};
-use wordportrait_core::{Animation, ColorMode, Error, FrameFormat};
+use rayon::prelude::*;
+use wordportrait_core::{Animation, ColorMode, Error, FrameFormat, bands::rows_per_band};
 
 use crate::Progress;
 
@@ -39,19 +40,23 @@ pub fn write(
     let mut encoder = Encoder::new(Vec::new(), width, height, &palette.colors())?;
     encoder.set_repeat(if repeat { Repeat::Infinite } else { Repeat::Finite(0) })?;
 
-    let mut previous: Option<RgbImage> = None;
-    while let Some(frame) = animation.next() {
+    let count = animation.frame_count();
+    let mut number = 0;
+    let mut shown = Shown::nothing(width.into(), height.into());
+
+    for frame in animation {
         encoder.write_frame(&Frame {
             width,
             height,
             delay: u16::try_from(frame.repeats * FRAME_DELAY)?,
             dispose: DisposalMethod::Keep,
             transparent: Some(UNCHANGED),
-            buffer: palette.indices(&frame.image, previous.as_ref()).into(),
+            buffer: shown.update(frame.image, &palette).into(),
             ..Frame::default()
         })?;
-        previous = Some(frame.image);
-        if progress(animation.progress()).is_break() {
+        number += frame.repeats;
+
+        if progress(number as f32 / count as f32).is_break() {
             return Err(Error::Cancelled.into());
         }
     }
@@ -71,7 +76,8 @@ impl Palette {
     /// Reserved entries in front of the chosen colours.
     const RESERVED: u8 = 2;
 
-    /// Chooses the colours that suit some images best. The background covers large areas and stays exact.
+    /// Chooses the colours that suit some images best. The background covers large areas and
+    /// stays exact.
     fn of(images: &[RgbImage], background: [u8; 3]) -> Self {
         let pixels = images.iter().flat_map(RgbImage::pixels);
         let pixels: Vec<_> = pixels.flat_map(|&Rgb([r, g, b])| [r, g, b, 255]).collect();
@@ -89,7 +95,16 @@ impl Palette {
         }
     }
 
-    fn index(&self, Rgb([r, g, b]): Rgb<u8>) -> u8 {
+    /// How many pixels could be drawn in the time it takes to find an entry, roughly.
+    fn search_effort(&self) -> usize {
+        match self {
+            Self::Grey => 1,
+            Self::Colors { .. } => 8,
+        }
+    }
+
+    /// The entry of a colour, which is never [`UNCHANGED`].
+    fn index(&self, [r, g, b]: [u8; 3]) -> u8 {
         match self {
             Self::Grey if r == UNCHANGED => 0,
             Self::Grey => r,
@@ -97,16 +112,47 @@ impl Palette {
             Self::Colors { others, .. } => others.index_of(&[r, g, b, 255]) as u8 + Self::RESERVED,
         }
     }
+}
 
-    /// Palette entries of a frame that is shown on top of `previous`.
-    fn indices(&self, image: &RgbImage, previous: Option<&RgbImage>) -> Vec<u8> {
-        let Some(previous) = previous else {
-            return image.pixels().map(|&pixel| self.index(pixel)).collect();
-        };
+/// The image on the screen of the player.
+struct Shown {
+    image: RgbImage,
+    /// The same as palette entries, or [`UNCHANGED`] where nothing was drawn yet.
+    indices: Vec<u8>,
+}
 
-        let changed = |(&pixel, before): (&Rgb<u8>, &Rgb<u8>)| {
-            if pixel == *before { UNCHANGED } else { self.index(pixel) }
-        };
-        image.pixels().zip(previous.pixels()).map(changed).collect()
+impl Shown {
+    fn nothing(width: u32, height: u32) -> Self {
+        let image = RgbImage::new(width, height);
+        Self { indices: vec![UNCHANGED; image.pixels().len()], image }
+    }
+
+    /// Replaces the image and returns what has to be stored to get there.
+    fn update(&mut self, image: RgbImage, palette: &Palette) -> Vec<u8> {
+        let (width, height) = (image.width() as usize, image.height() as usize);
+        let (old, new) = (self.image.as_chunks::<3>().0, image.as_chunks::<3>().0);
+        let mut changes = vec![UNCHANGED; new.len()];
+
+        // Most frames change little, which is not worth waking other threads for.
+        let changed = old.iter().zip(new).filter(|(old, new)| old != new).count();
+        let effort = changed * palette.search_effort();
+        let band = rows_per_band(effort.div_ceil(height), height) * width;
+
+        let targets = changes.par_chunks_mut(band).zip(self.indices.par_chunks_mut(band));
+        let sources = old.par_chunks(band).zip(new.par_chunks(band));
+        targets.zip(sources).for_each(|((changes, shown), (old, new))| {
+            for (((change, shown), old), &new) in changes.iter_mut().zip(shown).zip(old).zip(new) {
+                if new == *old && *shown != UNCHANGED {
+                    continue;
+                }
+                let index = palette.index(new);
+                if index != *shown {
+                    (*change, *shown) = (index, index);
+                }
+            }
+        });
+
+        self.image = image;
+        changes
     }
 }

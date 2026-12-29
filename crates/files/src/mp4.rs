@@ -31,7 +31,7 @@ const MAX_BITRATE: BitRate = BitRate::from_bps(12_000_000);
 const MAX_ATTEMPTS: usize = 30;
 
 /// Encodes an animation unless `progress` cancels it.
-pub fn write(mut animation: Animation<'_>, progress: &Progress<'_>) -> Result<Vec<u8>> {
+pub fn write(animation: Animation<'_>, progress: &Progress<'_>) -> Result<Vec<u8>> {
     let (width, height) = animation.size();
     let rate = FORMAT.frames_per_second;
 
@@ -40,9 +40,10 @@ pub fn write(mut animation: Animation<'_>, progress: &Progress<'_>) -> Result<Ve
         .video(VideoCodec::H264, width, height, f64::from(rate))
         .build()?;
     let mut yuv = YUVBuffer::new(width as usize, height as usize);
+    let count = animation.frame_count();
     let mut number = 0;
 
-    while let Some(frame) = animation.next() {
+    for frame in animation {
         yuv.read_rgb8(RgbSliceU8::new(&frame.image, (width as usize, height as usize)));
 
         // Some players and websites expect a constant frame rate. Repeated frames cost little.
@@ -50,9 +51,10 @@ pub fn write(mut animation: Animation<'_>, progress: &Progress<'_>) -> Result<Ve
             let (data, is_key) = encode(&mut encoder, &yuv)?;
             muxer.write_video(f64::from(number) / f64::from(rate), &data, is_key)?;
             number += 1;
-        }
-        if progress(animation.progress()).is_break() {
-            return Err(Error::Cancelled.into());
+
+            if progress(number as f32 / count as f32).is_break() {
+                return Err(Error::Cancelled.into());
+            }
         }
     }
 

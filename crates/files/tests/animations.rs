@@ -13,8 +13,8 @@ use image::{AnimationDecoder, Rgb, RgbImage, codecs::gif::GifDecoder};
 use wordportrait_core::{AnimationConfig, ColorMode, Error, Font, RenderConfig, Rendered, render};
 use wordportrait_files::save_artwork;
 
-/// Saves an animation of an orange photo that lasts 4 seconds.
-fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) {
+/// Saves an animation of an orange photo that lasts 4 seconds. Returns the reported progress.
+fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) -> Vec<f32> {
     let photo = RgbImage::from_pixel(200, 100, Rgb([250, 120, 10])).into();
     let config = RenderConfig { color_mode, background, ..Default::default() };
     let animation = AnimationConfig { duration: 1.0, hold: 3.0, ..Default::default() };
@@ -31,6 +31,7 @@ fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) {
 
     let progress = progress.into_inner().unwrap();
     assert!(progress.is_sorted() && progress.last() == Some(&1.0), "{progress:?}");
+    progress
 }
 
 /// Frames of a saved GIF with their delays in milliseconds.
@@ -83,6 +84,15 @@ fn videos_last_as_long_as_requested() {
 
     assert_eq!(&video[4..8], b"ftyp");
     assert_eq!(number(16), 4 * number(12));
+}
+
+#[test]
+fn the_progress_of_videos_includes_the_hold() {
+    let folder = tempfile::tempdir().unwrap();
+    let progress = save(&folder.path().join("a.mp4"), ColorMode::Grey, [0; 3]);
+
+    // One second of build-up, then three in which nothing changes.
+    assert!(progress.windows(2).all(|pair| pair[1] - pair[0] < 0.01), "{progress:?}");
 }
 
 #[test]

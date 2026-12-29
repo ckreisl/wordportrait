@@ -25,7 +25,7 @@ pub mod render;
 pub mod search;
 pub mod svg;
 pub mod text;
-pub mod timeline;
+mod timeline;
 pub mod tone;
 mod turns;
 pub mod window;

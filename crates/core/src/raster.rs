@@ -48,6 +48,14 @@ impl<const C: usize> Raster<C> {
         Self { width, height, pixels }
     }
 
+    /// Replaces all pixels by one colour.
+    pub fn fill(&mut self, color: [u8; C]) {
+        let band_rows = rows_per_band(self.width, self.height);
+        let bands = self.pixels.par_chunks_mut((band_rows * self.width).max(1));
+
+        bands.for_each(|pixels| pixels.fill(color));
+    }
+
     /// Enlarges the image by a whole number, blending between pixels.
     pub fn enlarged(self, factor: usize) -> Self {
         if factor == 1 {
