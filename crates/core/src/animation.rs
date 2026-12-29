@@ -7,13 +7,13 @@ use rayon::prelude::*;
 
 use crate::{
     animation_config::AnimationConfig,
+    backdrop::Backdrop,
     camera::{Camera, View, opening_word},
     canvas::Canvas,
-    config::RenderConfig,
     error::Result,
     layout::Placement,
     raster::Raster,
-    render::{Artwork, PlacedWord},
+    render::{Artwork, PlacedWord, Rendered},
     text::{Font, GlyphMask},
     timeline::{Step, Timeline},
 };
@@ -52,23 +52,21 @@ pub struct Animation<'a> {
     scene: Scene<'a>,
     placed: Placed,
     camera: Camera,
+    backdrop: Option<Backdrop>,
     steps: IntoIter<Step>,
     step_count: usize,
 }
 
 impl<'a> Animation<'a> {
     /// Plans the animation of an artwork.
-    ///
-    /// `render` and `font` must be the ones the artwork was rendered with.
     pub fn new(
-        artwork: &Artwork,
-        render: &'a RenderConfig,
-        font: &'a Font,
+        rendered: Rendered<'a>,
         config: &AnimationConfig,
         format: FrameFormat,
     ) -> Result<Self> {
         config.validate()?;
 
+        let Rendered { artwork, photo, config: render, font } = rendered;
         let Artwork { words, photo_size, background, .. } = artwork;
         let size = config.frame_size.pixels();
         let (width, height) = size.unwrap_or_else(|| photo_shape(*photo_size, format.longest_side));
@@ -81,6 +79,12 @@ impl<'a> Animation<'a> {
             let word = &words[index];
             Camera::starting_at(word, &render.words[word.word], font, whole, canvas_size)
         });
+
+        // An enlarged photo needs more pixels than a still one.
+        let photo_scale = if config.zoom { whole.scale } else { whole.scale / OVERSAMPLING as f32 };
+        let backdrop = config
+            .reveal
+            .then(|| Backdrop::new(photo, *background, render.color_mode, photo_scale));
 
         let Timeline { order, steps } =
             Timeline::new(words, config, format.frames_per_second, opening);
@@ -96,6 +100,7 @@ impl<'a> Animation<'a> {
             placed: scene.place(camera.view(1.0)),
             scene,
             camera,
+            backdrop,
             step_count: steps.len(),
             steps: steps.into_iter(),
         })
@@ -116,10 +121,18 @@ impl<'a> Animation<'a> {
         self.background
     }
 
-    /// The last frame of the build-up, which shows every word.
-    pub fn finished(&mut self) -> RgbImage {
+    /// Images with all colours of the animation: the finished artwork and, if it is shown,
+    /// the photo.
+    pub fn color_samples(&mut self) -> Vec<RgbImage> {
         self.show(self.scene.words.len(), 1.0);
-        self.reduced()
+        let artwork = self.reduced();
+        let photo = self.backdrop.as_ref().map(|backdrop| {
+            let mut image = artwork.clone();
+            backdrop.mix_into(&mut image, self.placed.view, OVERSAMPLING, 1.0);
+            image
+        });
+
+        std::iter::once(artwork).chain(photo).collect()
     }
 
     /// Changes the canvas so that it shows the first `count` words from a camera position.
@@ -162,7 +175,12 @@ impl Iterator for Animation<'_> {
         let step = self.steps.next()?;
         self.show(step.words, step.camera);
 
-        Some(AnimationFrame { image: self.reduced(), repeats: step.frames })
+        let mut image = self.reduced();
+        if let Some(backdrop) = self.backdrop.as_ref().filter(|_| step.photo > 0.0) {
+            backdrop.mix_into(&mut image, self.placed.view, OVERSAMPLING, step.photo);
+        }
+
+        Some(AnimationFrame { image, repeats: step.frames })
     }
 }
 

@@ -10,6 +10,7 @@
 
 pub mod animation;
 pub mod animation_config;
+mod backdrop;
 pub mod bands;
 pub mod bitmap;
 mod camera;
@@ -33,5 +34,5 @@ pub use animation::{Animation, AnimationFrame, FrameFormat};
 pub use animation_config::{AnimationConfig, FrameSize, Style};
 pub use config::{ColorMode, MAX_DETAIL, RenderConfig};
 pub use error::{Error, Result};
-pub use render::{Artwork, Frame, PassReport, PlacedWord, RenderObserver, render};
+pub use render::{Artwork, Frame, PassReport, PlacedWord, RenderObserver, Rendered, render};
 pub use text::Font;

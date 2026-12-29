@@ -8,6 +8,9 @@ use crate::{
 /// The build-up runs backwards this many times as fast.
 const REWIND_SPEED: usize = 2;
 
+/// The moment at which the photo is gone. By then, the words show the picture themselves.
+const FADE_END: f32 = 0.7;
+
 /// A part of the animation in which nothing changes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Step {
@@ -15,6 +18,8 @@ pub struct Step {
     pub words: usize,
     /// The position of the camera, from 0 (start) to 1 (whole photo).
     pub camera: f32,
+    /// How much of the photo is visible, from 0 (nothing) to 1 (covers everything).
+    pub photo: f32,
     /// How many frames it lasts.
     pub frames: u32,
 }
@@ -49,14 +54,15 @@ impl Timeline {
         let mut order: Vec<_> = (0..words.len()).collect();
         order.sort_by_key(|&index| appears[index]);
 
-        let last_frame = (build_up - 1).max(1) as f32;
+        let progress = |number: usize| number as f32 / (build_up - 1).max(1) as f32;
         let frame = |number: usize| Step {
             words: order.partition_point(|&index| appears[index] <= number),
-            camera: if opening.is_some() { number as f32 / last_frame } else { 1.0 },
+            camera: if opening.is_some() { progress(number) } else { 1.0 },
+            photo: if config.reveal { fade_out(progress(number)) } else { 0.0 },
             frames: 1,
         };
         let build_up: Vec<_> = (0..build_up).map(frame).collect();
-        let finished = Step { words: words.len(), camera: 1.0, frames: 1 };
+        let finished = Step { words: words.len(), camera: 1.0, photo: 0.0, frames: 1 };
         let hold = std::iter::repeat_n(finished, frames(config.hold));
         let rewind = build_up.iter().rev().copied().step_by(REWIND_SPEED);
         let rewind = rewind.filter(|_| config.boomerang);
@@ -64,6 +70,12 @@ impl Timeline {
 
         Self { order, steps: merge_equal(&frames) }
     }
+}
+
+/// Visibility of the photo at a moment between 0 (start) and 1 (end of the build-up).
+fn fade_out(moment: f32) -> f32 {
+    let faded = (moment / FADE_END).min(1.0);
+    1.0 - faded * faded * (3.0 - 2.0 * faded)
 }
 
 fn merge_equal(frames: &[Step]) -> Vec<Step> {
@@ -200,9 +212,18 @@ mod tests {
     }
 
     #[test]
+    fn the_photo_fades_out_during_the_build_up() {
+        let config = AnimationConfig { reveal: true, ..Default::default() };
+        let steps = plan(&words(), &config);
+
+        assert_eq!((steps[0].photo, steps.last().unwrap().photo), (1.0, 0.0));
+        assert!(steps.is_sorted_by(|a, b| a.photo >= b.photo));
+    }
+
+    #[test]
     fn artworks_without_words_stay_empty() {
         let steps = plan(&[], &AnimationConfig::default());
 
-        assert_eq!(steps, [Step { words: 0, camera: 1.0, frames: 160 }]);
+        assert_eq!(steps, [Step { words: 0, camera: 1.0, photo: 0.0, frames: 160 }]);
     }
 }

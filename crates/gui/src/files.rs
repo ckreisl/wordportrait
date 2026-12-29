@@ -12,10 +12,8 @@ use std::{
 use anyhow::Error;
 use eframe::egui::Context;
 use image::DynamicImage;
-use wordportrait_core::AnimationConfig;
-use wordportrait_files::{
-    LoadedImage, OutputFormat, Rendered, load_font, load_image, save_artwork,
-};
+use wordportrait_core::{AnimationConfig, Rendered};
+use wordportrait_files::{LoadedImage, OutputFormat, load_font, load_image, save_artwork};
 
 use crate::{
     canvas::Canvas,
@@ -195,15 +193,17 @@ impl Files {
     }
 
     fn save(&mut self, context: &Context, path: PathBuf) {
-        let Some((finished, animation)) = self.to_save.take() else {
+        let Some((finished, mut animation)) = self.to_save.take() else {
             return;
         };
 
+        animation.zoom &= can_zoom(&path);
         let export = Arc::clone(&self.export);
         export.restart();
         self.saved = Some(Task::spawn(context, move || {
             let Finished { artwork, job, .. } = &*finished;
-            let rendered = Rendered { artwork, config: &job.config, font: &job.font };
+            let rendered =
+                Rendered { artwork, photo: &job.photo, config: &job.config, font: &job.font };
 
             save_artwork(&path, rendered, &animation, &|part| export.report(part))?;
             Ok(path)
@@ -215,4 +215,20 @@ impl Files {
 fn is_cancelled(result: &anyhow::Result<FileEvent>) -> bool {
     let error = result.as_ref().err().and_then(|error| error.downcast_ref());
     error == Some(&wordportrait_core::Error::Cancelled)
+}
+
+/// With a moving camera, GIF files become far too large to share.
+fn can_zoom(path: &Path) -> bool {
+    OutputFormat::from_path(path).is_ok_and(|format| format != OutputFormat::Gif)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_videos_zoom() {
+        assert!(can_zoom(Path::new("a.mp4")));
+        assert!(!can_zoom(Path::new("a.GIF")));
+    }
 }

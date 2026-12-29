@@ -33,7 +33,7 @@ pub fn write(
     let (width, height) = (u16::try_from(width)?, u16::try_from(height)?);
     let palette = match color_mode {
         ColorMode::Grey => Palette::Grey,
-        ColorMode::Color => Palette::of(&animation.finished(), animation.background()),
+        ColorMode::Color => Palette::of(&animation.color_samples(), animation.background()),
     };
 
     let mut encoder = Encoder::new(Vec::new(), width, height, &palette.colors())?;
@@ -63,7 +63,7 @@ pub fn write(
 enum Palette {
     /// Every shade of grey, by value.
     Grey,
-    /// The colours that suit the artwork best, after [`UNCHANGED`] and the background.
+    /// The colours that suit the animation best, after [`UNCHANGED`] and the background.
     Colors { background: [u8; 3], others: Box<NeuQuant> },
 }
 
@@ -71,9 +71,10 @@ impl Palette {
     /// Reserved entries in front of the chosen colours.
     const RESERVED: u8 = 2;
 
-    /// Chooses colours for an artwork. The background covers large areas and stays exact.
-    fn of(artwork: &RgbImage, background: [u8; 3]) -> Self {
-        let pixels: Vec<_> = artwork.pixels().flat_map(|&Rgb([r, g, b])| [r, g, b, 255]).collect();
+    /// Chooses the colours that suit some images best. The background covers large areas and stays exact.
+    fn of(images: &[RgbImage], background: [u8; 3]) -> Self {
+        let pixels = images.iter().flat_map(RgbImage::pixels);
+        let pixels: Vec<_> = pixels.flat_map(|&Rgb([r, g, b])| [r, g, b, 255]).collect();
         let count = 256 - usize::from(Self::RESERVED);
 
         Self::Colors { background, others: Box::new(NeuQuant::new(SAMPLING, count, &pixels)) }

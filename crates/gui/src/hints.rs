@@ -76,3 +76,10 @@ pub const ANIMATION_HOLD: &str = "How long the finished portrait stays.";
 
 pub const ANIMATION_BOOMERANG: &str = "The words disappear again in reverse order, twice as fast as \
     they came.";
+
+pub const ANIMATION_REVEAL: &str = "The animation begins with the photo, which fades out while the \
+    words appear. This makes GIF files much larger, so MP4 suits it better.";
+
+pub const ANIMATION_ZOOM: &str = "The animation begins close to a large word and moves away until \
+    the whole portrait is visible. Files get larger and take longer to save. GIF files would \
+    become too large to share.";

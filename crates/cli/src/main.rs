@@ -10,8 +10,8 @@ use std::{ops::ControlFlow, path::PathBuf, process::ExitCode, time::Instant};
 
 use anyhow::{Result, ensure};
 use clap::Parser;
-use wordportrait_core::{Font, render};
-use wordportrait_files::{self as files, LoadedImage, OutputFormat, Rendered};
+use wordportrait_core::{Font, Rendered, render};
+use wordportrait_files::{self as files, LoadedImage, OutputFormat};
 
 use crate::{args::Args, progress::Progress, settings::Settings};
 
@@ -54,7 +54,7 @@ fn run(args: Args) -> Result<()> {
     let artwork = result?;
     let elapsed = start.elapsed();
 
-    let rendered = Rendered { artwork: &artwork, config: &config, font: &font };
+    let rendered = Rendered { artwork: &artwork, photo: &image, config: &config, font: &font };
     let bar = progress::saving_bar(args.quiet)?;
     for output in &outputs {
         let show = |part: f32| {

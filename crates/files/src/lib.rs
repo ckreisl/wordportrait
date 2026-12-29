@@ -8,9 +8,7 @@ use std::{fs, io::Cursor, ops::ControlFlow, path::Path};
 
 use anyhow::{Context, Result, bail, ensure};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
-use wordportrait_core::{
-    Animation, AnimationConfig, Artwork, Font, RenderConfig, render::with_cores, svg,
-};
+use wordportrait_core::{Animation, AnimationConfig, Font, Rendered, render::with_cores, svg};
 
 /// Extensions of the file types that photos can be loaded from.
 ///
@@ -101,17 +99,6 @@ pub fn load_font(path: &Path) -> Result<Font> {
 /// cancels it with [`wordportrait_core::Error::Cancelled`], and no file is written.
 pub type Progress<'a> = dyn Fn(f32) -> ControlFlow<()> + Sync + 'a;
 
-/// An artwork together with what it was rendered with.
-#[derive(Clone, Copy)]
-pub struct Rendered<'a> {
-    /// The artwork.
-    pub artwork: &'a Artwork,
-    /// The settings.
-    pub config: &'a RenderConfig,
-    /// The font.
-    pub font: &'a Font,
-}
-
 /// Saves an artwork in the format given by the file extension.
 ///
 /// `animation` matters only for animated formats. Only they take long enough to use `progress`.
@@ -121,10 +108,10 @@ pub fn save_artwork(
     animation: &AnimationConfig,
     progress: &Progress<'_>,
 ) -> Result<()> {
-    let Rendered { artwork, config, font } = rendered;
+    let Rendered { artwork, config, font, .. } = rendered;
     let format = OutputFormat::from_path(path)?;
 
-    let animate = |format| Animation::new(artwork, config, font, animation, format);
+    let animate = |format| Animation::new(rendered, animation, format);
 
     let save = || -> Result<()> {
         // An existing file is touched only once its replacement is complete.

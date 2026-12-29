@@ -41,6 +41,11 @@ impl View {
         Placement { word: mask, x: x.round() as i32, y: y.round() as i32, color: word.color }
     }
 
+    /// The position on the photo, in its pixels, that lies at a point of the canvas.
+    pub fn photo_position(&self, (x, y): (f32, f32)) -> (f32, f32) {
+        ((x - self.left) / self.scale, (y - self.top) / self.scale)
+    }
+
     fn position(&self, (x, y): (f32, f32)) -> (f32, f32) {
         (self.left + x * self.scale, self.top + y * self.scale)
     }

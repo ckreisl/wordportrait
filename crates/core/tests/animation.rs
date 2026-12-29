@@ -8,7 +8,7 @@ use image::{
     imageops::{FilterType, resize},
 };
 use wordportrait_core::{
-    AnimationConfig, Artwork, Font, FrameSize, RenderConfig,
+    AnimationConfig, Artwork, ColorMode, Font, FrameSize, RenderConfig, Rendered,
     animation::{Animation, AnimationFrame, FrameFormat},
     render,
 };
@@ -16,19 +16,16 @@ use wordportrait_core::{
 const FORMAT: FrameFormat = FrameFormat { longest_side: 300, frames_per_second: 10 };
 
 fn animate(settings: &RenderConfig, config: &AnimationConfig) -> (Artwork, Vec<RgbImage>) {
-    let font = Font::default();
-    let artwork = render(&photo(), settings, &font, &mut ()).unwrap();
-    let mut animation = Animation::new(&artwork, settings, &font, config, FORMAT).unwrap();
+    let (photo, font) = (support::portrait(300, 400), Font::default());
+    let artwork = render(&photo, settings, &font, &mut ()).unwrap();
+    let rendered = Rendered { artwork: &artwork, photo: &photo, config: settings, font: &font };
+    let mut animation = Animation::new(rendered, config, FORMAT).unwrap();
 
     assert_eq!(animation.progress(), 0.0);
 
     let images = animation.by_ref().map(|AnimationFrame { image, .. }| image).collect();
     assert_eq!(animation.progress(), 1.0);
     (artwork, images)
-}
-
-fn photo() -> image::DynamicImage {
-    support::portrait(300, 400)
 }
 
 fn difference(a: &RgbImage, b: &RgbImage) -> f64 {
@@ -86,4 +83,19 @@ fn a_moving_camera_ends_with_the_same_image() {
 
     assert!(difference(still.last().unwrap(), zoomed.last().unwrap()) < 0.1);
     assert!(difference(&still[2], &zoomed[2]) > 1.0);
+}
+
+#[test]
+fn a_reveal_starts_with_the_photo_and_ends_with_the_artwork() {
+    let colors = RenderConfig { color_mode: ColorMode::Color, ..Default::default() };
+    let plain = AnimationConfig { duration: 0.5, ..Default::default() };
+    let photo = resize(&support::portrait(300, 400).to_rgb8(), 226, 300, FilterType::Triangle);
+
+    for zoom in [false, true] {
+        let reveal = AnimationConfig { reveal: true, zoom, ..plain.clone() };
+        let ((_, plain), (_, revealed)) = (animate(&colors, &plain), animate(&colors, &reveal));
+
+        assert!(difference(plain.last().unwrap(), revealed.last().unwrap()) < 0.1);
+        assert_eq!(difference(&photo, &revealed[0]) < 2.0, !zoom, "a zoom shows only a part");
+    }
 }

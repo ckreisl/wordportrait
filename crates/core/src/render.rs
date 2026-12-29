@@ -43,6 +43,19 @@ impl Artwork {
     }
 }
 
+/// An artwork together with everything it was made from.
+#[derive(Clone, Copy)]
+pub struct Rendered<'a> {
+    /// The artwork.
+    pub artwork: &'a Artwork,
+    /// The photo.
+    pub photo: &'a DynamicImage,
+    /// The settings.
+    pub config: &'a RenderConfig,
+    /// The font.
+    pub font: &'a Font,
+}
+
 /// A word on the finished image. Positions and sizes are in photo pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlacedWord {

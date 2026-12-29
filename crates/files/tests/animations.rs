@@ -10,8 +10,8 @@ use std::{
 };
 
 use image::{AnimationDecoder, Rgb, RgbImage, codecs::gif::GifDecoder};
-use wordportrait_core::{AnimationConfig, ColorMode, Error, Font, RenderConfig, render};
-use wordportrait_files::{Rendered, save_artwork};
+use wordportrait_core::{AnimationConfig, ColorMode, Error, Font, RenderConfig, Rendered, render};
+use wordportrait_files::save_artwork;
 
 /// Saves an animation of an orange photo that lasts 4 seconds.
 fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) {
@@ -21,7 +21,7 @@ fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) {
     let font = Font::default();
     let artwork = render(&photo, &config, &font, &mut ()).unwrap();
 
-    let rendered = Rendered { artwork: &artwork, config: &config, font: &font };
+    let rendered = Rendered { artwork: &artwork, photo: &photo, config: &config, font: &font };
     let progress = Mutex::new(vec![0.0]);
     let report = |part| {
         progress.lock().unwrap().push(part);
@@ -90,7 +90,7 @@ fn cancelled_animations_leave_no_file() {
     let photo = RgbImage::from_pixel(200, 100, Rgb([250, 120, 10])).into();
     let (config, font) = (RenderConfig::default(), Font::default());
     let artwork = render(&photo, &config, &font, &mut ()).unwrap();
-    let rendered = Rendered { artwork: &artwork, config: &config, font: &font };
+    let rendered = Rendered { artwork: &artwork, photo: &photo, config: &config, font: &font };
     let folder = tempfile::tempdir().unwrap();
 
     for name in ["a.gif", "a.mp4"] {

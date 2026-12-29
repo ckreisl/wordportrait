@@ -34,6 +34,10 @@ settings! { AnimationSettings {
     #[arg(long, help_heading = HEADING, value_name = "true|false", num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     zoom: bool,
 
+    /// Start with the photo and fade it out while the words appear [default: false]
+    #[arg(long, help_heading = HEADING, value_name = "true|false", num_args = 0..=1, require_equals = true, default_missing_value = "true")]
+    reveal: bool,
+
     /// Play a .gif only once; players decide for .mp4 [default: false]
     #[arg(long, help_heading = HEADING, value_name = "true|false", num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     no_loop: bool,
@@ -51,6 +55,7 @@ impl AnimationSettings {
             hold: self.hold.unwrap_or(default.hold),
             boomerang: self.boomerang.unwrap_or(default.boomerang),
             zoom: self.zoom.unwrap_or(default.zoom),
+            reveal: self.reveal.unwrap_or(default.reveal),
             repeat: self.no_loop.map_or(default.repeat, |no_loop| !no_loop),
         }
     }

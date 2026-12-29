@@ -105,6 +105,16 @@ impl Export {
             ui.checkbox(&mut self.config.boomerang, "Play backwards at the end");
             info_icon(ui, "Play backwards", hints::ANIMATION_BOOMERANG);
         });
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.config.reveal, "Start with the photo");
+            info_icon(ui, "Start with the photo", hints::ANIMATION_REVEAL);
+        });
+        ui.horizontal(|ui| {
+            let is_mp4 = self.format == OutputFormat::Mp4;
+            let zoom = Checkbox::new(&mut self.config.zoom, "Zoom out from a word (MP4 only)");
+            ui.add_enabled(is_mp4, zoom);
+            info_icon(ui, "Zoom out", hints::ANIMATION_ZOOM);
+        });
         // The players of videos decide this themselves.
         let is_gif = self.format == OutputFormat::Gif;
         ui.add_enabled(is_gif, Checkbox::new(&mut self.config.repeat, "Repeat forever (GIF only)"));

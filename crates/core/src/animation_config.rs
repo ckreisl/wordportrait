@@ -58,6 +58,8 @@ pub struct AnimationConfig {
     pub boomerang: bool,
     /// Whether the camera starts close to a word and pulls back during the build-up.
     pub zoom: bool,
+    /// Whether the photo is shown at the start and fades out during the build-up.
+    pub reveal: bool,
     /// Whether the animation starts again at its end.
     pub repeat: bool,
 }
@@ -71,6 +73,7 @@ impl Default for AnimationConfig {
             hold: 2.0,
             boomerang: false,
             zoom: false,
+            reveal: false,
             repeat: true,
         }
     }
