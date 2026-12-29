@@ -21,8 +21,8 @@ const QUALITY: u8 = 18;
 /// Far more than needed, so that it never limits the quality.
 const MAX_BITRATE: BitRate = BitRate::from_bps(20_000_000);
 
-/// Encodes an animation.
-pub fn write(animation: Animation) -> Result<Vec<u8>> {
+/// Encodes an animation and reports the finished part, from 0 to 1.
+pub fn write(mut animation: Animation, progress: &dyn Fn(f32)) -> Result<Vec<u8>> {
     let (width, height) = animation.size();
     let rate = FORMAT.frames_per_second;
 
@@ -33,7 +33,7 @@ pub fn write(animation: Animation) -> Result<Vec<u8>> {
     let mut yuv = YUVBuffer::new(width as usize, height as usize);
     let mut number = 0;
 
-    for frame in animation {
+    while let Some(frame) = animation.next() {
         yuv.read_rgb8(RgbSliceU8::new(&frame.image, (width as usize, height as usize)));
 
         // Some players and websites expect a constant frame rate. Repeated frames cost little.
@@ -43,6 +43,7 @@ pub fn write(animation: Animation) -> Result<Vec<u8>> {
             muxer.write_video(f64::from(number) / f64::from(rate), &encoded.to_vec(), is_key)?;
             number += 1;
         }
+        progress(animation.progress());
     }
 
     muxer.finish_in_place()?;

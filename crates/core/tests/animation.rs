@@ -18,9 +18,12 @@ const FORMAT: FrameFormat = FrameFormat { longest_side: 300, frames_per_second: 
 fn animate(settings: &RenderConfig, config: &AnimationConfig) -> (Artwork, Vec<RgbImage>) {
     let font = Font::default();
     let artwork = render(&photo(), settings, &font, &mut ()).unwrap();
-    let animation = Animation::new(&artwork, settings, &font, config, FORMAT).unwrap();
+    let mut animation = Animation::new(&artwork, settings, &font, config, FORMAT).unwrap();
 
-    let images = animation.map(|AnimationFrame { image, .. }| image).collect();
+    assert_eq!(animation.progress(), 0.0);
+
+    let images = animation.by_ref().map(|AnimationFrame { image, .. }| image).collect();
+    assert_eq!(animation.progress(), 1.0);
     (artwork, images)
 }
 

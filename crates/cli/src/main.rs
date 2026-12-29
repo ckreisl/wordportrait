@@ -11,7 +11,7 @@ use std::{path::PathBuf, process::ExitCode, time::Instant};
 use anyhow::{Result, ensure};
 use clap::Parser;
 use wordportrait_core::{Font, render};
-use wordportrait_files::{self as files, LoadedImage, OutputFormat};
+use wordportrait_files::{self as files, LoadedImage, OutputFormat, Rendered};
 
 use crate::{args::Args, progress::Progress, settings::Settings};
 
@@ -54,21 +54,16 @@ fn run(args: Args) -> Result<()> {
     let artwork = result?;
     let elapsed = start.elapsed();
 
+    let rendered = Rendered { artwork: &artwork, config: &config, font: &font };
+    let bar = progress::saving_bar(args.quiet)?;
     for output in &outputs {
-        files::save_artwork(output, &artwork, &config, &font, &animation)?;
+        let show = |part: f32| bar.set_position((part * 100.0) as u64);
+        files::save_artwork(output, rendered, &animation, &show)?;
     }
+    bar.finish_and_clear();
 
     if !args.quiet {
-        if artwork.detail < config.detail {
-            println!("note: detail reduced to {} because the photo is large", artwork.detail);
-        }
-        println!(
-            "{}: {} words in {:.2} s",
-            outputs.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(", "),
-            artwork.words.len(),
-            elapsed.as_secs_f64()
-        );
-        summary::print_balance(&artwork, &config);
+        summary::print(&outputs, &artwork, &config, elapsed);
     }
 
     Ok(())

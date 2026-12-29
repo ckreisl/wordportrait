@@ -8,10 +8,13 @@ use eframe::{
     glow::Context as Context3d,
 };
 
+use wordportrait_files::OutputFormat;
+
 use crate::{
     action::{Action, ActionState},
     canvas::Shown,
-    dialog::Dialog,
+    dialog::{Decision, Dialog},
+    export::Export,
     files::{FileEvent, Files, Photo},
     history::History,
     menu,
@@ -37,6 +40,7 @@ pub struct App {
 
     is_panel_open: bool,
     dialog: Option<Dialog>,
+    export: Export,
     notice: Option<Notice>,
 }
 
@@ -59,6 +63,7 @@ impl App {
             recent: RecentPhotos::default(),
             is_panel_open: true,
             dialog: None,
+            export: Export::default(),
             notice: None,
         };
 
@@ -99,7 +104,8 @@ impl App {
                 }
             }
             Action::ClearRecent => self.recent.clear(),
-            Action::SaveArtwork => self.ask_target(),
+            Action::SaveArtwork => self.ask_target(OutputFormat::Png),
+            Action::ExportAnimation => self.dialog = Some(Dialog::Export),
             Action::Quit => context.send_viewport_cmd(ViewportCommand::Close),
             Action::Undo => self.history.undo(&mut self.settings),
             Action::Redo => self.history.redo(&mut self.settings),
@@ -131,9 +137,9 @@ impl App {
         self.files.open_photo(context, path, self.settings.config.background);
     }
 
-    fn ask_target(&mut self) {
+    fn ask_target(&mut self, format: OutputFormat) {
         if let (Some(finished), Some(photo)) = (self.renderer.finished(), &self.photo) {
-            self.files.ask_target(finished, photo);
+            self.files.ask_target(finished, &photo.path, format, &self.export.config);
         }
     }
 
@@ -202,14 +208,9 @@ impl App {
 
     fn show_bars(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
         let frame = theme::bar_frame(ui.style());
-        let file_work = if self.files.is_loading() {
-            Some("Loading photo…")
-        } else {
-            self.files.is_saving().then_some("Saving…")
-        };
         let status = Status {
             render: self.renderer.state(),
-            file_work,
+            file_work: self.files.work(),
             zoom_percent: self.photo.as_ref().map(|photo| photo.canvas.zoom_percent(ui.ctx())),
         };
 
@@ -235,6 +236,16 @@ impl App {
                 panel::show(ui, settings, state, size, finished)
             })
             .and_then(|response| response.inner)
+    }
+
+    fn show_dialog(&mut self, context: &Context) {
+        let decision = self.dialog.and_then(|dialog| dialog.show(context, &mut self.export));
+        if decision.is_some() {
+            self.dialog = None;
+        }
+        if decision == Some(Decision::Export) {
+            self.ask_target(self.export.format);
+        }
     }
 
     fn show_image(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
@@ -269,9 +280,7 @@ impl eframe::App for App {
             .frame(theme::canvas_frame(ui.visuals()))
             .show(ui, |ui| self.show_image(ui, &state))
             .inner;
-        if self.dialog.is_some_and(|dialog| dialog.show(ui.ctx())) {
-            self.dialog = None;
-        }
+        self.show_dialog(ui.ctx());
 
         if let Some(action) = bars.or(panel).or(image) {
             self.perform(ui.ctx(), action);

@@ -20,8 +20,13 @@ const UNCHANGED: u8 = 1;
 /// The quantiser looks at one in this many pixels, from 1 (best) to 30 (fastest).
 const SAMPLING: i32 = 5;
 
-/// Encodes an animation.
-pub fn write(mut animation: Animation, color_mode: ColorMode, repeat: bool) -> Result<Vec<u8>> {
+/// Encodes an animation and reports the finished part, from 0 to 1.
+pub fn write(
+    mut animation: Animation,
+    color_mode: ColorMode,
+    repeat: bool,
+    progress: &dyn Fn(f32),
+) -> Result<Vec<u8>> {
     let (width, height) = animation.size();
     let (width, height) = (u16::try_from(width)?, u16::try_from(height)?);
     let palette = match color_mode {
@@ -33,7 +38,7 @@ pub fn write(mut animation: Animation, color_mode: ColorMode, repeat: bool) -> R
     encoder.set_repeat(if repeat { Repeat::Infinite } else { Repeat::Finite(0) })?;
 
     let mut previous: Option<RgbImage> = None;
-    for frame in animation {
+    while let Some(frame) = animation.next() {
         encoder.write_frame(&Frame {
             width,
             height,
@@ -44,6 +49,7 @@ pub fn write(mut animation: Animation, color_mode: ColorMode, repeat: bool) -> R
             ..Frame::default()
         })?;
         previous = Some(frame.image);
+        progress(animation.progress());
     }
 
     Ok(encoder.into_inner()?)

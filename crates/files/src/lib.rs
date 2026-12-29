@@ -97,17 +97,28 @@ pub fn load_font(path: &Path) -> Result<Font> {
     Font::from_bytes(bytes).with_context(context)
 }
 
+/// An artwork together with what it was rendered with.
+#[derive(Clone, Copy)]
+pub struct Rendered<'a> {
+    /// The artwork.
+    pub artwork: &'a Artwork,
+    /// The settings.
+    pub config: &'a RenderConfig,
+    /// The font.
+    pub font: &'a Font,
+}
+
 /// Saves an artwork in the format given by the file extension.
 ///
-/// `config` and `font` must be the ones the artwork was rendered with. `animation` matters
-/// only for animated formats.
+/// `animation` matters only for animated formats. Only they take long enough to report the
+/// finished part to `progress`, from 0 to 1.
 pub fn save_artwork(
     path: &Path,
-    artwork: &Artwork,
-    config: &RenderConfig,
-    font: &Font,
+    rendered: Rendered<'_>,
     animation: &AnimationConfig,
+    progress: &(dyn Fn(f32) + Sync),
 ) -> Result<()> {
+    let Rendered { artwork, config, font } = rendered;
     let format = OutputFormat::from_path(path)?;
 
     let animate = |format| Animation::new(artwork, config, font, animation, format);
@@ -125,12 +136,13 @@ pub fn save_artwork(
             OutputFormat::Svg => svg::write(&mut contents, artwork, config, font)?,
             OutputFormat::Gif => {
                 let frames = animate(gif::FORMAT)?;
-                let write = || gif::write(frames, config.color_mode, animation.repeat);
+                let write = || gif::write(frames, config.color_mode, animation.repeat, progress);
                 contents = Cursor::new(with_cores(config.parallel, write)?);
             }
             OutputFormat::Mp4 => {
                 let frames = animate(mp4::FORMAT)?;
-                contents = Cursor::new(with_cores(config.parallel, || mp4::write(frames))?);
+                contents =
+                    Cursor::new(with_cores(config.parallel, || mp4::write(frames, progress))?);
             }
         }
 

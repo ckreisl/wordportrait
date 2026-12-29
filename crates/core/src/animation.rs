@@ -52,6 +52,7 @@ pub struct Animation {
     placements: Vec<Placement<3>>,
     masks: BTreeMap<usize, GlyphMask>,
     steps: IntoIter<Step>,
+    step_count: usize,
 }
 
 impl Animation {
@@ -86,6 +87,7 @@ impl Animation {
             drawn: 0,
             placements: order.into_iter().map(placement).collect(),
             masks,
+            step_count: steps.len(),
             steps: steps.into_iter(),
         })
     }
@@ -93,6 +95,11 @@ impl Animation {
     /// Width and height of the frames in pixels.
     pub fn size(&self) -> (u32, u32) {
         (self.width as u32, self.height as u32)
+    }
+
+    /// The part of the animation that is drawn, from 0 to 1.
+    pub fn progress(&self) -> f32 {
+        1.0 - self.steps.len() as f32 / self.step_count as f32
     }
 
     /// RGB colour behind the words.

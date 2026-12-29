@@ -101,7 +101,8 @@ change can be undone.
 To use your own font, choose it in the settings or drop the file onto the window.
 
 "Save as…" writes a PNG, JPEG or SVG file. Choose SVG for a vector graphic, which stays
-sharp at any size.
+sharp at any size. "Export animation…" writes an MP4 video or a GIF that shows how the
+portrait builds up, also in the shape of a phone screen.
 
 For large photos, switch off "Auto render": the portrait then changes only when you
 press "Render".

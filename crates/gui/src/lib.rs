@@ -15,6 +15,7 @@ mod buttons;
 mod canvas;
 mod compare;
 mod dialog;
+mod export;
 mod file_dialog;
 mod files;
 mod hints;

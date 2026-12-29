@@ -1,12 +1,20 @@
 //! Opens and saves the user's files without blocking the window.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+};
 
 use anyhow::Error;
 use eframe::egui::Context;
 use image::DynamicImage;
 use wordportrait_core::AnimationConfig;
-use wordportrait_files::{LoadedImage, load_font, load_image, save_artwork};
+use wordportrait_files::{
+    LoadedImage, OutputFormat, Rendered, load_font, load_image, save_artwork,
+};
 
 use crate::{
     canvas::Canvas,
@@ -45,11 +53,13 @@ pub enum FileEvent {
 #[derive(Default)]
 pub struct Files {
     picker: Picker,
-    /// The artwork the user is choosing a file for.
-    to_save: Option<Arc<Finished>>,
+    /// The artwork the user is choosing a file for, and how to animate it.
+    to_save: Option<(Arc<Finished>, AnimationConfig)>,
     photo: Option<Task<Photo>>,
     font: Option<Task<NamedFont>>,
     saved: Option<Task<PathBuf>>,
+    /// How much of an animation is saved, in percent.
+    saved_percent: Arc<AtomicU32>,
 }
 
 impl Files {
@@ -63,10 +73,16 @@ impl Files {
         self.picker.ask_font();
     }
 
-    /// Asks where to save the `artwork` made from `photo`.
-    pub fn ask_target(&mut self, artwork: &Arc<Finished>, photo: &Photo) {
-        self.to_save = Some(Arc::clone(artwork));
-        self.picker.ask_target(&photo.path);
+    /// Asks where to save the `artwork` made from the photo at `photo`.
+    pub fn ask_target(
+        &mut self,
+        artwork: &Arc<Finished>,
+        photo: &Path,
+        format: OutputFormat,
+        animation: &AnimationConfig,
+    ) {
+        self.to_save = Some((Arc::clone(artwork), animation.clone()));
+        self.picker.ask_target(photo, format);
     }
 
     /// Whether the file dialog covers the application.
@@ -82,6 +98,17 @@ impl Files {
     /// Whether an artwork is being saved.
     pub fn is_saving(&self) -> bool {
         self.saved.is_some()
+    }
+
+    /// What is being loaded or saved, in words for the user.
+    pub fn work(&self) -> Option<String> {
+        if self.is_loading() {
+            return Some("Loading photo…".to_owned());
+        }
+        self.is_saving().then(|| match self.saved_percent.load(Ordering::Relaxed) {
+            0 => "Saving…".to_owned(),
+            percent => format!("Saving animation… {percent} %"),
+        })
     }
 
     /// Blocks until an artwork that is being saved is complete.
@@ -133,13 +160,18 @@ impl Files {
     }
 
     fn save(&mut self, context: &Context, path: PathBuf) {
-        let Some(finished) = self.to_save.take() else {
+        let Some((finished, animation)) = self.to_save.take() else {
             return;
         };
 
+        let percent = Arc::clone(&self.saved_percent);
+        percent.store(0, Ordering::Relaxed);
         self.saved = Some(Task::spawn(context, move || {
             let Finished { artwork, job, .. } = &*finished;
-            save_artwork(&path, artwork, &job.config, &job.font, &AnimationConfig::default())?;
+            let rendered = Rendered { artwork, config: &job.config, font: &job.font };
+            let show = |part: f32| percent.store((part * 100.0) as u32, Ordering::Relaxed);
+
+            save_artwork(&path, rendered, &animation, &show)?;
             Ok(path)
         }));
     }

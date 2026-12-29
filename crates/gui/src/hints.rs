@@ -61,3 +61,18 @@ pub const PROCESSOR_CORES: &str = "Draws faster. Switch it off to keep the compu
 
 pub const AUTO_RENDER: &str = "On: the image follows every change of a setting at once.\n\
     Off: it changes only when you press Render. Useful for large photos and high detail.";
+
+pub const ANIMATION_FORMAT: &str = "MP4 is a video for phones and social media. GIF also plays in \
+    documents and on simple websites, but has at most 256 colors.";
+
+pub const ANIMATION_SHAPE: &str = "Shape of the animation. If the photo has another one, the space \
+    around the portrait shows the background color, so nothing is cut off.";
+
+pub const ANIMATION_STYLE: &str = "The order in which the words appear.";
+
+pub const ANIMATION_DURATION: &str = "Time until all words are there.";
+
+pub const ANIMATION_HOLD: &str = "How long the finished portrait stays.";
+
+pub const ANIMATION_BOOMERANG: &str = "The words disappear again in reverse order, twice as fast as \
+    they came.";

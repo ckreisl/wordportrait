@@ -5,11 +5,12 @@ use std::{
     fs::{self, File},
     io::BufReader,
     path::Path,
+    sync::Mutex,
 };
 
 use image::{AnimationDecoder, Rgb, RgbImage, codecs::gif::GifDecoder};
 use wordportrait_core::{AnimationConfig, ColorMode, Font, RenderConfig, render};
-use wordportrait_files::save_artwork;
+use wordportrait_files::{Rendered, save_artwork};
 
 /// Saves an animation of an orange photo that lasts 4 seconds.
 fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) {
@@ -19,7 +20,12 @@ fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) {
     let font = Font::default();
     let artwork = render(&photo, &config, &font, &mut ()).unwrap();
 
-    save_artwork(path, &artwork, &config, &font, &animation).unwrap();
+    let rendered = Rendered { artwork: &artwork, config: &config, font: &font };
+    let progress = Mutex::new(vec![0.0]);
+    save_artwork(path, rendered, &animation, &|part| progress.lock().unwrap().push(part)).unwrap();
+
+    let progress = progress.into_inner().unwrap();
+    assert!(progress.is_sorted() && progress.last() == Some(&1.0), "{progress:?}");
 }
 
 /// Frames of a saved GIF with their delays in milliseconds.

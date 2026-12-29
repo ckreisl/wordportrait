@@ -15,7 +15,7 @@ pub struct Status<'a> {
     /// The most recent render.
     pub render: &'a RenderState,
     /// Work on a file, which is more important than the render.
-    pub file_work: Option<&'static str>,
+    pub file_work: Option<String>,
     /// Screen pixels per photo pixel in percent, if a photo is open.
     pub zoom_percent: Option<f32>,
 }
@@ -25,7 +25,7 @@ impl Status<'_> {
     pub fn show(&self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
         let (_, action) = Sides::new().shrink_left().truncate().show(
             ui,
-            |ui| match self.file_work {
+            |ui| match &self.file_work {
                 Some(work) => show_file_work(ui, work),
                 None if state.can_render && !self.is_running() => show_request(ui, self.render),
                 None => show_render(ui, self.render),
