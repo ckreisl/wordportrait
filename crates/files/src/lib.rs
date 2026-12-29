@@ -1,12 +1,15 @@
 //! Loads photos and fonts, and saves artworks. Shared by all user interfaces.
 
+mod gif;
 mod jpeg;
 
 use std::{fs, io::Cursor, path::Path};
 
 use anyhow::{Context, Result, bail, ensure};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
-use wordportrait_core::{Artwork, Font, RenderConfig, svg};
+use wordportrait_core::{
+    Animation, AnimationConfig, Artwork, Font, RenderConfig, render::with_cores, svg,
+};
 
 /// Extensions of the file types that photos can be loaded from.
 ///
@@ -22,6 +25,8 @@ pub enum OutputFormat {
     Jpeg,
     /// Vector graphic.
     Svg,
+    /// Animation of the words as they appear.
+    Gif,
 }
 
 impl OutputFormat {
@@ -33,8 +38,14 @@ impl OutputFormat {
             "png" => Ok(Self::Png),
             "jpg" | "jpeg" => Ok(Self::Jpeg),
             "svg" => Ok(Self::Svg),
-            _ => bail!("{} must end in .png, .jpg, .jpeg or .svg", path.display()),
+            "gif" => Ok(Self::Gif),
+            _ => bail!("{} must end in .png, .jpg, .jpeg, .svg or .gif", path.display()),
         }
+    }
+
+    /// Whether the file shows how the artwork builds up.
+    pub fn is_animated(self) -> bool {
+        self == Self::Gif
     }
 }
 
@@ -84,12 +95,14 @@ pub fn load_font(path: &Path) -> Result<Font> {
 
 /// Saves an artwork in the format given by the file extension.
 ///
-/// `config` and `font` must be the ones the artwork was rendered with.
+/// `config` and `font` must be the ones the artwork was rendered with. `animation` matters
+/// only for animated formats.
 pub fn save_artwork(
     path: &Path,
     artwork: &Artwork,
     config: &RenderConfig,
     font: &Font,
+    animation: &AnimationConfig,
 ) -> Result<()> {
     let format = OutputFormat::from_path(path)?;
 
@@ -104,6 +117,11 @@ pub fn save_artwork(
                 artwork.image.write_to(&mut contents, ImageFormat::Jpeg)?;
             }
             OutputFormat::Svg => svg::write(&mut contents, artwork, config, font)?,
+            OutputFormat::Gif => {
+                let frames = Animation::new(artwork, config, font, animation, gif::FORMAT)?;
+                let write = || gif::write(frames, config.color_mode, animation.repeat);
+                contents = Cursor::new(with_cores(config.parallel, write)?);
+            }
         }
 
         Ok(fs::write(path, contents.into_inner())?)
@@ -135,6 +153,7 @@ mod tests {
         assert_eq!(format("a.PNG"), Some(OutputFormat::Png));
         assert_eq!(format("a.b.jpeg"), Some(OutputFormat::Jpeg));
         assert_eq!(format("a.svg"), Some(OutputFormat::Svg));
+        assert_eq!(format("a.gif"), Some(OutputFormat::Gif));
         assert_eq!(format("svg"), None);
     }
 }

@@ -1,11 +1,12 @@
 //! Command line interface for wordportrait.
 
+mod animation;
 mod args;
 mod progress;
 mod settings;
 mod summary;
 
-use std::{process::ExitCode, time::Instant};
+use std::{path::PathBuf, process::ExitCode, time::Instant};
 
 use anyhow::{Result, ensure};
 use clap::Parser;
@@ -25,16 +26,13 @@ fn main() -> ExitCode {
 }
 
 fn run(args: Args) -> Result<()> {
-    let output = args.output_path()?;
-    OutputFormat::from_path(&output)?;
-    ensure!(
-        args.force || !output.exists(),
-        "{} already exists; use --force to replace it",
-        output.display()
-    );
+    let outputs = args.output_paths()?;
+    check_outputs(&args, &outputs)?;
 
     let from_file = args.config.as_deref().map(Settings::load).transpose()?.unwrap_or_default();
-    let settings = args.settings.or_from_file(from_file);
+    let mut settings = args.settings.or_from_file(from_file);
+    let animation = settings.animation.take().unwrap_or_default().into_config();
+    animation.validate()?;
 
     let font = match &settings.font {
         Some(path) => files::load_font(path)?,
@@ -56,7 +54,9 @@ fn run(args: Args) -> Result<()> {
     let artwork = result?;
     let elapsed = start.elapsed();
 
-    files::save_artwork(&output, &artwork, &config, &font)?;
+    for output in &outputs {
+        files::save_artwork(output, &artwork, &config, &font, &animation)?;
+    }
 
     if !args.quiet {
         if artwork.detail < config.detail {
@@ -64,12 +64,32 @@ fn run(args: Args) -> Result<()> {
         }
         println!(
             "{}: {} words in {:.2} s",
-            output.display(),
+            outputs.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(", "),
             artwork.words.len(),
             elapsed.as_secs_f64()
         );
         summary::print_balance(&artwork, &config);
     }
 
+    Ok(())
+}
+
+/// Finds problems with the output files before the work starts.
+fn check_outputs(args: &Args, outputs: &[PathBuf]) -> Result<()> {
+    let mut has_animation = false;
+
+    for output in outputs {
+        has_animation |= OutputFormat::from_path(output)?.is_animated();
+        ensure!(
+            args.force || !output.exists(),
+            "{} already exists; use --force to replace it",
+            output.display()
+        );
+    }
+
+    ensure!(
+        has_animation || args.settings.animation.is_none(),
+        "the animation options need an animated output file; add one such as -o portrait.gif"
+    );
     Ok(())
 }

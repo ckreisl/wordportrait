@@ -128,7 +128,13 @@ Photos can be PNG, JPEG, WebP, TIFF or BMP files.
 | Finer detail, up to 8 | `--detail 4` |
 | Brighter words | `--brighten 0.5` |
 | Vector graphic | `-o portrait.svg` |
-| Watch it develop | `--snapshots passes/` |
+| Animation | `-o portrait.gif` |
+| Image and animation | `-o portrait.png -o portrait.gif` |
+| Image after every pass | `--snapshots passes/` |
+
+An animation shows how the portrait builds up from large to small words. `--duration` sets
+the seconds until it is complete and `--hold` how long it then stays. `--boomerang` lets
+the words disappear again, and `--style` changes the order in which they appear.
 
 Run `wordportrait --help` for all options. They can also be stored in a TOML
 file, see [examples/settings.toml](examples/settings.toml). Command line options

@@ -4,8 +4,11 @@
 //! boxes that are still free and evenly coloured, [`layout`] picks from them in
 //! reading order, and [`canvas`] draws the result.
 //!
+//! [`Animation`] shows afterwards how the image builds up.
+//!
 //! [`render()`] is the entry point; everything else is a building block.
 
+pub mod animation;
 pub mod bands;
 pub mod bitmap;
 pub mod canvas;
@@ -19,11 +22,14 @@ pub mod render;
 pub mod search;
 pub mod svg;
 pub mod text;
+pub mod timeline;
 pub mod tone;
 mod turns;
 pub mod window;
 
+pub use animation::{Animation, AnimationFrame, FrameFormat};
 pub use config::{ColorMode, MAX_DETAIL, RenderConfig};
 pub use error::{Error, Result};
 pub use render::{Artwork, Frame, PassReport, PlacedWord, RenderObserver, render};
 pub use text::Font;
+pub use timeline::{AnimationConfig, Style};

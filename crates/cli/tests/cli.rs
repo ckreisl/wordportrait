@@ -100,7 +100,7 @@ fn problems_are_explained() {
     let run = |args: &[&str]| wordportrait(folder.path(), args);
 
     assert_fails_with(&run(&["missing.png"]), "missing.png");
-    assert_fails_with(&run(&["photo.png", "-o", "out.gif"]), "must end in");
+    assert_fails_with(&run(&["photo.png", "-o", "out.mov"]), "must end in");
     assert_fails_with(&run(&["photo.png", "--scale", "0"]), "scale");
     assert_fails_with(&run(&["photo.png", "--text", "漢"]), "no glyph");
     assert_fails_with(&run(&["photo.png", "--font", "photo.png"]), "font");
@@ -114,6 +114,26 @@ fn vector_graphics_are_chosen_by_extension() {
     assert!(output.status.success(), "{output:?}");
     let svg = fs::read_to_string(folder.path().join("out.svg")).unwrap();
     assert!(svg.starts_with("<svg") && svg.contains("<use"));
+}
+
+#[test]
+fn one_render_can_be_saved_in_several_formats() {
+    let folder = folder_with_photo();
+    let args = ["photo.png", "-o", "a.png", "-o", "a.gif", "--duration", "0.5", "--boomerang"];
+    let output = wordportrait(folder.path(), &args);
+
+    assert!(output.status.success(), "{output:?}");
+    assert!(image::open(folder.path().join("a.png")).is_ok());
+    assert!(fs::read(folder.path().join("a.gif")).unwrap().starts_with(b"GIF89a"));
+}
+
+#[test]
+fn animation_options_need_an_animation() {
+    let folder = folder_with_photo();
+    let run = |args: &[&str]| wordportrait(folder.path(), args);
+
+    assert_fails_with(&run(&["photo.png", "--hold", "1"]), "-o portrait.gif");
+    assert_fails_with(&run(&["photo.png", "-o", "a.gif", "--duration", "0"]), "duration");
 }
 
 #[test]

@@ -110,20 +110,23 @@ pub fn render(
     config.words.iter().try_for_each(|word| font.check_support(word))?;
     check_size(image, config.max_megapixels)?;
 
-    let mut run = || match config.color_mode {
+    with_cores(config.parallel, || match config.color_mode {
         ColorMode::Grey => render_channels::<Grey, 1>(image, config, font, observer),
         ColorMode::Color => render_channels::<Rgb, 3>(image, config, font, observer),
-    };
+    })
+}
 
-    if config.parallel {
-        return run();
+/// Runs `work` on all processor cores, or on a single one.
+pub fn with_cores<T: Send>(all: bool, work: impl FnOnce() -> T + Send) -> T {
+    if all {
+        return work();
     }
 
     ThreadPoolBuilder::new()
         .num_threads(1)
         .build()
         .expect("starting a single thread succeeds")
-        .install(run)
+        .install(work)
 }
 
 fn check_size(image: &DynamicImage, limit: f64) -> Result<()> {

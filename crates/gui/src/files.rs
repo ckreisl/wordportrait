@@ -5,6 +5,7 @@ use std::{path::PathBuf, sync::Arc};
 use anyhow::Error;
 use eframe::egui::Context;
 use image::DynamicImage;
+use wordportrait_core::AnimationConfig;
 use wordportrait_files::{LoadedImage, load_font, load_image, save_artwork};
 
 use crate::{
@@ -138,7 +139,7 @@ impl Files {
 
         self.saved = Some(Task::spawn(context, move || {
             let Finished { artwork, job, .. } = &*finished;
-            save_artwork(&path, artwork, &job.config, &job.font)?;
+            save_artwork(&path, artwork, &job.config, &job.font, &AnimationConfig::default())?;
             Ok(path)
         }));
     }
