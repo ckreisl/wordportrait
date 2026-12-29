@@ -6,7 +6,9 @@ use anyhow::Result;
 use color_quant::NeuQuant;
 use gif::{DisposalMethod, Encoder, Frame, Repeat};
 use image::{Rgb, RgbImage};
-use wordportrait_core::{Animation, ColorMode, FrameFormat};
+use wordportrait_core::{Animation, ColorMode, Error, FrameFormat};
+
+use crate::Progress;
 
 /// Size and speed of the frames.
 pub const FORMAT: FrameFormat = FrameFormat { longest_side: 800, frames_per_second: 20 };
@@ -20,12 +22,12 @@ const UNCHANGED: u8 = 1;
 /// The quantiser looks at one in this many pixels, from 1 (best) to 30 (fastest).
 const SAMPLING: i32 = 5;
 
-/// Encodes an animation and reports the finished part, from 0 to 1.
+/// Encodes an animation unless `progress` cancels it.
 pub fn write(
     mut animation: Animation,
     color_mode: ColorMode,
     repeat: bool,
-    progress: &dyn Fn(f32),
+    progress: &Progress<'_>,
 ) -> Result<Vec<u8>> {
     let (width, height) = animation.size();
     let (width, height) = (u16::try_from(width)?, u16::try_from(height)?);
@@ -49,7 +51,9 @@ pub fn write(
             ..Frame::default()
         })?;
         previous = Some(frame.image);
-        progress(animation.progress());
+        if progress(animation.progress()).is_break() {
+            return Err(Error::Cancelled.into());
+        }
     }
 
     Ok(encoder.into_inner()?)

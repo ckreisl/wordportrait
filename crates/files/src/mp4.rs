@@ -10,7 +10,9 @@ use openh264::{
     },
     formats::{RgbSliceU8, YUVBuffer},
 };
-use wordportrait_core::{Animation, FrameFormat};
+use wordportrait_core::{Animation, Error, FrameFormat};
+
+use crate::Progress;
 
 /// Size and speed of the frames.
 pub const FORMAT: FrameFormat = FrameFormat { longest_side: 1080, frames_per_second: 30 };
@@ -21,8 +23,8 @@ const QUALITY: u8 = 18;
 /// Far more than needed, so that it never limits the quality.
 const MAX_BITRATE: BitRate = BitRate::from_bps(20_000_000);
 
-/// Encodes an animation and reports the finished part, from 0 to 1.
-pub fn write(mut animation: Animation, progress: &dyn Fn(f32)) -> Result<Vec<u8>> {
+/// Encodes an animation unless `progress` cancels it.
+pub fn write(mut animation: Animation, progress: &Progress<'_>) -> Result<Vec<u8>> {
     let (width, height) = animation.size();
     let rate = FORMAT.frames_per_second;
 
@@ -43,7 +45,9 @@ pub fn write(mut animation: Animation, progress: &dyn Fn(f32)) -> Result<Vec<u8>
             muxer.write_video(f64::from(number) / f64::from(rate), &encoded.to_vec(), is_key)?;
             number += 1;
         }
-        progress(animation.progress());
+        if progress(animation.progress()).is_break() {
+            return Err(Error::Cancelled.into());
+        }
     }
 
     muxer.finish_in_place()?;

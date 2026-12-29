@@ -4,12 +4,13 @@
 use std::{
     fs::{self, File},
     io::BufReader,
+    ops::ControlFlow,
     path::Path,
     sync::Mutex,
 };
 
 use image::{AnimationDecoder, Rgb, RgbImage, codecs::gif::GifDecoder};
-use wordportrait_core::{AnimationConfig, ColorMode, Font, RenderConfig, render};
+use wordportrait_core::{AnimationConfig, ColorMode, Error, Font, RenderConfig, render};
 use wordportrait_files::{Rendered, save_artwork};
 
 /// Saves an animation of an orange photo that lasts 4 seconds.
@@ -22,7 +23,11 @@ fn save(path: &Path, color_mode: ColorMode, background: [u8; 3]) {
 
     let rendered = Rendered { artwork: &artwork, config: &config, font: &font };
     let progress = Mutex::new(vec![0.0]);
-    save_artwork(path, rendered, &animation, &|part| progress.lock().unwrap().push(part)).unwrap();
+    let report = |part| {
+        progress.lock().unwrap().push(part);
+        ControlFlow::Continue(())
+    };
+    save_artwork(path, rendered, &animation, &report).unwrap();
 
     let progress = progress.into_inner().unwrap();
     assert!(progress.is_sorted() && progress.last() == Some(&1.0), "{progress:?}");
@@ -78,4 +83,22 @@ fn videos_last_as_long_as_requested() {
 
     assert_eq!(&video[4..8], b"ftyp");
     assert_eq!(number(16), 4 * number(12));
+}
+
+#[test]
+fn cancelled_animations_leave_no_file() {
+    let photo = RgbImage::from_pixel(200, 100, Rgb([250, 120, 10])).into();
+    let (config, font) = (RenderConfig::default(), Font::default());
+    let artwork = render(&photo, &config, &font, &mut ()).unwrap();
+    let rendered = Rendered { artwork: &artwork, config: &config, font: &font };
+    let folder = tempfile::tempdir().unwrap();
+
+    for name in ["a.gif", "a.mp4"] {
+        let path = folder.path().join(name);
+        let result =
+            save_artwork(&path, rendered, &AnimationConfig::default(), &|_| ControlFlow::Break(()));
+
+        assert_eq!(result.unwrap_err().downcast_ref(), Some(&Error::Cancelled));
+        assert!(!path.exists());
+    }
 }

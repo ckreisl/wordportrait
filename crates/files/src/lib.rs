@@ -4,7 +4,7 @@ mod gif;
 mod jpeg;
 mod mp4;
 
-use std::{fs, io::Cursor, path::Path};
+use std::{fs, io::Cursor, ops::ControlFlow, path::Path};
 
 use anyhow::{Context, Result, bail, ensure};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
@@ -97,6 +97,10 @@ pub fn load_font(path: &Path) -> Result<Font> {
     Font::from_bytes(bytes).with_context(context)
 }
 
+/// Receives the finished part of an animation, from 0 to 1. Returning [`ControlFlow::Break`]
+/// cancels it with [`wordportrait_core::Error::Cancelled`], and no file is written.
+pub type Progress<'a> = dyn Fn(f32) -> ControlFlow<()> + Sync + 'a;
+
 /// An artwork together with what it was rendered with.
 #[derive(Clone, Copy)]
 pub struct Rendered<'a> {
@@ -110,13 +114,12 @@ pub struct Rendered<'a> {
 
 /// Saves an artwork in the format given by the file extension.
 ///
-/// `animation` matters only for animated formats. Only they take long enough to report the
-/// finished part to `progress`, from 0 to 1.
+/// `animation` matters only for animated formats. Only they take long enough to use `progress`.
 pub fn save_artwork(
     path: &Path,
     rendered: Rendered<'_>,
     animation: &AnimationConfig,
-    progress: &(dyn Fn(f32) + Sync),
+    progress: &Progress<'_>,
 ) -> Result<()> {
     let Rendered { artwork, config, font } = rendered;
     let format = OutputFormat::from_path(path)?;

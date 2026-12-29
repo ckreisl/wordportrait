@@ -18,6 +18,8 @@ pub enum Action {
     SaveArtwork,
     /// Set up an animation of the artwork and save it.
     ExportAnimation,
+    /// Stop the export that is running.
+    CancelExport,
     /// Close the application.
     Quit,
     /// Take back the last change of a setting.
@@ -149,6 +151,7 @@ impl Action {
             Self::ClearRecent => "Clear list",
             Self::SaveArtwork => "Save as…",
             Self::ExportAnimation => "Export animation…",
+            Self::CancelExport => "Cancel export",
             Self::Quit => "Quit",
             Self::Undo => "Undo",
             Self::Redo => "Redo",
@@ -176,6 +179,7 @@ impl Action {
             Self::ClearRecent => icons::TRASH,
             Self::SaveArtwork => icons::FLOPPY_DISK,
             Self::ExportAnimation => icons::FILM_STRIP,
+            Self::CancelExport => icons::X,
             Self::Quit => icons::SIGN_OUT,
             Self::Undo => icons::ARROW_U_UP_LEFT,
             Self::Redo => icons::ARROW_U_UP_RIGHT,

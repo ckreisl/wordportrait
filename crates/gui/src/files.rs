@@ -1,10 +1,11 @@
 //! Opens and saves the user's files without blocking the window.
 
 use std::{
+    ops::ControlFlow,
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
 };
 
@@ -49,6 +50,30 @@ pub enum FileEvent {
     Failed(Error),
 }
 
+/// The animation that is being saved.
+#[derive(Default)]
+struct ExportProgress {
+    percent: AtomicU32,
+    is_cancelled: AtomicBool,
+}
+
+impl ExportProgress {
+    fn restart(&self) {
+        self.percent.store(0, Ordering::Relaxed);
+        self.is_cancelled.store(false, Ordering::Relaxed);
+    }
+
+    fn report(&self, part: f32) -> ControlFlow<()> {
+        self.percent.store((part * 100.0) as u32, Ordering::Relaxed);
+
+        if self.is_cancelled.load(Ordering::Relaxed) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    }
+}
+
 /// Lets the user choose files, and reads and writes them.
 #[derive(Default)]
 pub struct Files {
@@ -58,8 +83,7 @@ pub struct Files {
     photo: Option<Task<Photo>>,
     font: Option<Task<NamedFont>>,
     saved: Option<Task<PathBuf>>,
-    /// How much of an animation is saved, in percent.
-    saved_percent: Arc<AtomicU32>,
+    export: Arc<ExportProgress>,
 }
 
 impl Files {
@@ -105,10 +129,20 @@ impl Files {
         if self.is_loading() {
             return Some("Loading photo…".to_owned());
         }
-        self.is_saving().then(|| match self.saved_percent.load(Ordering::Relaxed) {
+        self.is_saving().then(|| match self.export.percent.load(Ordering::Relaxed) {
             0 => "Saving…".to_owned(),
             percent => format!("Saving animation… {percent} %"),
         })
+    }
+
+    /// Whether the work can be stopped with [`Self::cancel_export`].
+    pub fn is_exporting(&self) -> bool {
+        self.is_saving() && self.export.percent.load(Ordering::Relaxed) > 0
+    }
+
+    /// Stops saving an animation. No file is written then.
+    pub fn cancel_export(&self) {
+        self.export.is_cancelled.store(true, Ordering::Relaxed);
     }
 
     /// Blocks until an artwork that is being saved is complete.
@@ -149,6 +183,7 @@ impl Files {
         let saved = take_finished(&mut self.saved).map(|result| result.map(FileEvent::Saved));
 
         let results = [photo, font, saved].into_iter().flatten();
+        let results = results.filter(|result| !is_cancelled(result));
         results.map(|result| result.unwrap_or_else(FileEvent::Failed)).collect()
     }
 
@@ -164,15 +199,20 @@ impl Files {
             return;
         };
 
-        let percent = Arc::clone(&self.saved_percent);
-        percent.store(0, Ordering::Relaxed);
+        let export = Arc::clone(&self.export);
+        export.restart();
         self.saved = Some(Task::spawn(context, move || {
             let Finished { artwork, job, .. } = &*finished;
             let rendered = Rendered { artwork, config: &job.config, font: &job.font };
-            let show = |part: f32| percent.store((part * 100.0) as u32, Ordering::Relaxed);
 
-            save_artwork(&path, rendered, &animation, &show)?;
+            save_artwork(&path, rendered, &animation, &|part| export.report(part))?;
             Ok(path)
         }));
     }
+}
+
+/// Whether the user stopped the work, who then needs no message about it.
+fn is_cancelled(result: &anyhow::Result<FileEvent>) -> bool {
+    let error = result.as_ref().err().and_then(|error| error.downcast_ref());
+    error == Some(&wordportrait_core::Error::Cancelled)
 }

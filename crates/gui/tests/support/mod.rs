@@ -1,5 +1,5 @@
 //! Shared by the tests: starts the application and finds its buttons.
-#![allow(clippy::unwrap_used, missing_docs)]
+#![allow(clippy::unwrap_used, dead_code, missing_docs)]
 
 use std::{
     path::PathBuf,

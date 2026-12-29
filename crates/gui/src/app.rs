@@ -13,8 +13,7 @@ use wordportrait_files::OutputFormat;
 use crate::{
     action::{Action, ActionState},
     canvas::Shown,
-    dialog::{Decision, Dialog},
-    export::Export,
+    dialog::{Decision, Dialog, Dialogs},
     files::{FileEvent, Files, Photo},
     history::History,
     menu,
@@ -39,8 +38,7 @@ pub struct App {
     recent: RecentPhotos,
 
     is_panel_open: bool,
-    dialog: Option<Dialog>,
-    export: Export,
+    dialogs: Dialogs,
     notice: Option<Notice>,
 }
 
@@ -62,8 +60,7 @@ impl App {
             photo: None,
             recent: RecentPhotos::default(),
             is_panel_open: true,
-            dialog: None,
-            export: Export::default(),
+            dialogs: Dialogs::default(),
             notice: None,
         };
 
@@ -105,7 +102,8 @@ impl App {
             }
             Action::ClearRecent => self.recent.clear(),
             Action::SaveArtwork => self.ask_target(OutputFormat::Png),
-            Action::ExportAnimation => self.dialog = Some(Dialog::Export),
+            Action::ExportAnimation => self.dialogs.open(Dialog::Export),
+            Action::CancelExport => self.files.cancel_export(),
             Action::Quit => context.send_viewport_cmd(ViewportCommand::Close),
             Action::Undo => self.history.undo(&mut self.settings),
             Action::Redo => self.history.redo(&mut self.settings),
@@ -116,8 +114,8 @@ impl App {
             Action::OpenFont => self.files.ask_font(),
             Action::ResetSettings => self.settings = Settings::default(),
             Action::TogglePanel => self.is_panel_open = !self.is_panel_open,
-            Action::ShowShortcuts => self.dialog = Some(Dialog::Shortcuts),
-            Action::ShowAbout => self.dialog = Some(Dialog::About),
+            Action::ShowShortcuts => self.dialogs.open(Dialog::Shortcuts),
+            Action::ShowAbout => self.dialogs.open(Dialog::About),
             Action::ToggleCompare
             | Action::ToggleOriginal
             | Action::ZoomIn
@@ -139,7 +137,7 @@ impl App {
 
     fn ask_target(&mut self, format: OutputFormat) {
         if let (Some(finished), Some(photo)) = (self.renderer.finished(), &self.photo) {
-            self.files.ask_target(finished, &photo.path, format, &self.export.config);
+            self.files.ask_target(finished, &photo.path, format, &self.dialogs.export.config);
         }
     }
 
@@ -179,7 +177,7 @@ impl App {
     }
 
     fn handle_shortcuts(&mut self, context: &Context) {
-        if self.dialog.is_some() || self.files.is_asking() {
+        if self.dialogs.is_open() || self.files.is_asking() {
             return;
         }
 
@@ -211,6 +209,7 @@ impl App {
         let status = Status {
             render: self.renderer.state(),
             file_work: self.files.work(),
+            can_cancel: self.files.is_exporting(),
             zoom_percent: self.photo.as_ref().map(|photo| photo.canvas.zoom_percent(ui.ctx())),
         };
 
@@ -236,16 +235,6 @@ impl App {
                 panel::show(ui, settings, state, size, finished)
             })
             .and_then(|response| response.inner)
-    }
-
-    fn show_dialog(&mut self, context: &Context) {
-        let decision = self.dialog.and_then(|dialog| dialog.show(context, &mut self.export));
-        if decision.is_some() {
-            self.dialog = None;
-        }
-        if decision == Some(Decision::Export) {
-            self.ask_target(self.export.format);
-        }
     }
 
     fn show_image(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
@@ -280,7 +269,9 @@ impl eframe::App for App {
             .frame(theme::canvas_frame(ui.visuals()))
             .show(ui, |ui| self.show_image(ui, &state))
             .inner;
-        self.show_dialog(ui.ctx());
+        if self.dialogs.show(ui.ctx()) == Some(Decision::Export) {
+            self.ask_target(self.dialogs.export.format);
+        }
 
         if let Some(action) = bars.or(panel).or(image) {
             self.perform(ui.ctx(), action);

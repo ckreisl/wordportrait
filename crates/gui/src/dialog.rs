@@ -28,9 +28,38 @@ pub enum Decision {
     Export,
 }
 
+/// The dialog that is open, if any, and what the user entered.
+#[derive(Default)]
+pub struct Dialogs {
+    current: Option<Dialog>,
+    /// The settings of the next animation.
+    pub export: Export,
+}
+
+impl Dialogs {
+    /// Opens a dialog.
+    pub fn open(&mut self, dialog: Dialog) {
+        self.current = Some(dialog);
+    }
+
+    /// Whether a dialog covers the application.
+    pub fn is_open(&self) -> bool {
+        self.current.is_some()
+    }
+
+    /// Draws the dialog and returns the decision that closed it.
+    pub fn show(&mut self, context: &Context) -> Option<Decision> {
+        let decision = self.current?.show(context, &mut self.export);
+        if decision.is_some() {
+            self.current = None;
+        }
+        decision
+    }
+}
+
 impl Dialog {
-    /// Draws the dialog. Returns nothing while it stays open.
-    pub fn show(self, context: &Context, export: &mut Export) -> Option<Decision> {
+    /// Returns nothing while the dialog stays open.
+    fn show(self, context: &Context, export: &mut Export) -> Option<Decision> {
         let modal = Modal::new(Id::unique("dialog"));
         let frame = Frame::popup(&context.global_style()).inner_margin(16.0);
         let response = modal.frame(frame).show(context, |ui| {

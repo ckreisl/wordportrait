@@ -6,7 +6,7 @@ mod progress;
 mod settings;
 mod summary;
 
-use std::{path::PathBuf, process::ExitCode, time::Instant};
+use std::{ops::ControlFlow, path::PathBuf, process::ExitCode, time::Instant};
 
 use anyhow::{Result, ensure};
 use clap::Parser;
@@ -57,7 +57,10 @@ fn run(args: Args) -> Result<()> {
     let rendered = Rendered { artwork: &artwork, config: &config, font: &font };
     let bar = progress::saving_bar(args.quiet)?;
     for output in &outputs {
-        let show = |part: f32| bar.set_position((part * 100.0) as u64);
+        let show = |part: f32| {
+            bar.set_position((part * 100.0) as u64);
+            ControlFlow::Continue(())
+        };
         files::save_artwork(output, rendered, &animation, &show)?;
     }
     bar.finish_and_clear();
