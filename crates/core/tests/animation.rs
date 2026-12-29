@@ -76,3 +76,14 @@ fn other_shapes_leave_space_around_the_artwork() {
     assert!(is_empty(0..240) && is_empty(1680..1920));
     assert!(!is_empty(240..700) && !is_empty(1200..1680));
 }
+
+#[test]
+fn a_moving_camera_ends_with_the_same_image() {
+    let still = AnimationConfig { duration: 0.5, ..Default::default() };
+    let zoom = AnimationConfig { zoom: true, ..still.clone() };
+    let (_, still) = animate(&RenderConfig::default(), &still);
+    let (_, zoomed) = animate(&RenderConfig::default(), &zoom);
+
+    assert!(difference(still.last().unwrap(), zoomed.last().unwrap()) < 0.1);
+    assert!(difference(&still[2], &zoomed[2]) > 1.0);
+}

@@ -137,6 +137,8 @@ Photos can be PNG, JPEG, WebP, TIFF or BMP files.
 An animation shows how the portrait builds up from large to small words. `--duration` sets
 the seconds until it is complete and `--hold` how long it then stays. `--boomerang` lets
 the words disappear again, and `--style` changes the order in which they appear.
+`--zoom` starts close to a large word and pulls back until the whole portrait is visible;
+use it with `.mp4`, as a `.gif` gets very large.
 `--frame-size` fits the portrait into a `phone` (9:16), `portrait` (4:5) or `square` frame.
 
 Run `wordportrait --help` for all options. They can also be stored in a TOML

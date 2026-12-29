@@ -7,6 +7,7 @@ use rayon::prelude::*;
 
 use crate::{
     animation_config::AnimationConfig,
+    camera::{Camera, View, opening_word},
     canvas::Canvas,
     config::RenderConfig,
     error::Result,
@@ -42,51 +43,59 @@ pub struct AnimationFrame {
 }
 
 /// Draws one frame after the other, so that only one is in memory.
-pub struct Animation {
+pub struct Animation<'a> {
     width: usize,
     height: usize,
     background: [u8; 3],
     canvas: Canvas<3>,
     drawn: usize,
-    /// In the order in which they appear. The words are positions in `masks`.
-    placements: Vec<Placement<3>>,
-    masks: BTreeMap<usize, GlyphMask>,
+    scene: Scene<'a>,
+    placed: Placed,
+    camera: Camera,
     steps: IntoIter<Step>,
     step_count: usize,
 }
 
-impl Animation {
+impl<'a> Animation<'a> {
     /// Plans the animation of an artwork.
     ///
     /// `render` and `font` must be the ones the artwork was rendered with.
     pub fn new(
         artwork: &Artwork,
-        render: &RenderConfig,
-        font: &Font,
+        render: &'a RenderConfig,
+        font: &'a Font,
         config: &AnimationConfig,
         format: FrameFormat,
     ) -> Result<Self> {
         config.validate()?;
 
-        let Timeline { order, steps } =
-            Timeline::new(&artwork.words, config, format.frames_per_second);
-        let photo = artwork.photo_size;
+        let Artwork { words, photo_size, background, .. } = artwork;
         let size = config.frame_size.pixels();
-        let (width, height) = size.unwrap_or_else(|| photo_shape(photo, format.longest_side));
-
-        let area = PhotoArea::centered(photo, (width, height));
-        let (masks, mask_of) = draw_masks(&artwork.words, &render.words, font, area.scale);
-        let placement = |index: usize| area.placement(&artwork.words[index], mask_of[index]);
+        let (width, height) = size.unwrap_or_else(|| photo_shape(*photo_size, format.longest_side));
         let (width, height) = (width as usize, height as usize);
+        let canvas_size = (width * OVERSAMPLING, height * OVERSAMPLING);
+
+        let whole = View::whole(*photo_size, canvas_size);
+        let opening = config.zoom.then(|| opening_word(words, *photo_size, *background)).flatten();
+        let camera = opening.map_or(Camera::still(whole), |index| {
+            let word = &words[index];
+            Camera::starting_at(word, &render.words[word.word], font, whole, canvas_size)
+        });
+
+        let Timeline { order, steps } =
+            Timeline::new(words, config, format.frames_per_second, opening);
+        let words = order.into_iter().map(|index| words[index]).collect();
+        let scene = Scene { words, texts: &render.words, font };
 
         Ok(Self {
             width,
             height,
-            background: artwork.background,
-            canvas: empty_canvas(width, height, artwork.background),
+            background: *background,
+            canvas: empty_canvas(width, height, *background),
             drawn: 0,
-            placements: order.into_iter().map(placement).collect(),
-            masks,
+            placed: scene.place(camera.view(1.0)),
+            scene,
+            camera,
             step_count: steps.len(),
             steps: steps.into_iter(),
         })
@@ -109,18 +118,25 @@ impl Animation {
 
     /// The last frame of the build-up, which shows every word.
     pub fn finished(&mut self) -> RgbImage {
-        self.show(self.placements.len());
+        self.show(self.scene.words.len(), 1.0);
         self.reduced()
     }
 
-    /// Changes the canvas so that it shows the first `count` words.
-    fn show(&mut self, count: usize) {
-        if count < self.drawn {
+    /// Changes the canvas so that it shows the first `count` words from a camera position.
+    fn show(&mut self, count: usize, camera: f32) {
+        let view = self.camera.view(camera);
+        let has_moved = view != self.placed.view;
+
+        if has_moved {
+            self.placed = self.scene.place(view);
+        }
+        if has_moved || count < self.drawn {
             self.canvas = empty_canvas(self.width, self.height, self.background);
             self.drawn = 0;
         }
 
-        self.canvas.draw(&self.placements[self.drawn..count], &self.masks);
+        let Placed { placements, masks, .. } = &self.placed;
+        self.canvas.draw(&placements[self.drawn..count], masks);
         self.drawn = count;
     }
 
@@ -139,12 +155,12 @@ impl Animation {
     }
 }
 
-impl Iterator for Animation {
+impl Iterator for Animation<'_> {
     type Item = AnimationFrame;
 
     fn next(&mut self) -> Option<AnimationFrame> {
         let step = self.steps.next()?;
-        self.show(step.words);
+        self.show(step.words, step.camera);
 
         Some(AnimationFrame { image: self.reduced(), repeats: step.frames })
     }
@@ -162,59 +178,41 @@ fn photo_shape((width, height): (u32, u32), longest_side: u32) -> (u32, u32) {
     (side(width), side(height))
 }
 
-/// The part of the canvas that shows the artwork.
-struct PhotoArea {
-    left: f32,
-    top: f32,
-    /// Canvas pixels per photo pixel.
-    scale: f32,
+/// The words of an artwork in the order in which they appear.
+struct Scene<'a> {
+    words: Vec<PlacedWord>,
+    texts: &'a [String],
+    font: &'a Font,
 }
 
-impl PhotoArea {
-    /// Makes the artwork as large as the frame allows.
-    fn centered(photo: (u32, u32), frame: (u32, u32)) -> Self {
-        let (photo_width, photo_height) = (photo.0 as f32, photo.1 as f32);
-        let (width, height) = (frame.0 as f32, frame.1 as f32);
-        let scale = (width / photo_width).min(height / photo_height);
-        let margin = |frame, photo| (frame - photo * scale) / 2.0 * OVERSAMPLING as f32;
+impl Scene<'_> {
+    /// Finds the places of all words. Every word is drawn once in each of its sizes.
+    fn place(&self, view: View) -> Placed {
+        let mut names = BTreeMap::new();
+        let mut masks = BTreeMap::new();
 
-        Self {
-            left: margin(width, photo_width),
-            top: margin(height, photo_height),
-            scale: scale * OVERSAMPLING as f32,
-        }
-    }
+        let place = |placed: &PlacedWord| {
+            let next = names.len();
+            let key = (placed.font_size.to_bits(), placed.word);
+            let mask = *names.entry(key).or_insert_with(|| {
+                let size = placed.font_size * view.scale;
+                masks.insert(next, self.font.rasterize(&self.texts[placed.word], size));
+                next
+            });
+            view.placement(placed, mask)
+        };
+        let placements = self.words.iter().map(place).collect();
 
-    fn placement(&self, word: &PlacedWord, mask: usize) -> Placement<3> {
-        Placement {
-            word: mask,
-            x: (self.left + word.x * self.scale).round() as i32,
-            y: (self.top + word.y * self.scale).round() as i32,
-            color: word.color,
-        }
+        Placed { view, placements, masks }
     }
 }
 
-/// Draws every word once in each of its sizes. Also returns the mask of each placed word.
-fn draw_masks(
-    words: &[PlacedWord],
-    texts: &[String],
-    font: &Font,
-    scale: f32,
-) -> (BTreeMap<usize, GlyphMask>, Vec<usize>) {
-    let mut keys = BTreeMap::new();
-    let mut masks = BTreeMap::new();
-
-    let mask_of = words.iter().map(|placed| {
-        let next = keys.len();
-        *keys.entry((placed.font_size.to_bits(), placed.word)).or_insert_with(|| {
-            masks.insert(next, font.rasterize(&texts[placed.word], placed.font_size * scale));
-            next
-        })
-    });
-    let mask_of = mask_of.collect();
-
-    (masks, mask_of)
+/// The words of a scene, ready to be drawn.
+struct Placed {
+    view: View,
+    /// The words are positions in `masks`.
+    placements: Vec<Placement<3>>,
+    masks: BTreeMap<usize, GlyphMask>,
 }
 
 /// Mean colour of the canvas pixels that make up a pixel of the frame, rounded.

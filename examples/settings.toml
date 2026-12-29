@@ -31,4 +31,5 @@ frame_size = "photo"         # or "phone", "portrait" or "square"
 duration = 6.0               # seconds until all words are there
 hold = 2.0                   # seconds for which the finished artwork stays
 boomerang = false            # let the words disappear again, at double speed
+zoom = false                 # start close to a large word and pull back
 no_loop = false              # play a GIF only once

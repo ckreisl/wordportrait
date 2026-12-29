@@ -24,7 +24,7 @@ const SAMPLING: i32 = 5;
 
 /// Encodes an animation unless `progress` cancels it.
 pub fn write(
-    mut animation: Animation,
+    mut animation: Animation<'_>,
     color_mode: ColorMode,
     repeat: bool,
     progress: &Progress<'_>,

@@ -30,6 +30,10 @@ settings! { AnimationSettings {
     #[arg(long, help_heading = HEADING, value_name = "true|false", num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     boomerang: bool,
 
+    /// Start close to a large word and pull back while the others appear; better as .mp4, since a .gif gets very large [default: false]
+    #[arg(long, help_heading = HEADING, value_name = "true|false", num_args = 0..=1, require_equals = true, default_missing_value = "true")]
+    zoom: bool,
+
     /// Play a .gif only once; players decide for .mp4 [default: false]
     #[arg(long, help_heading = HEADING, value_name = "true|false", num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     no_loop: bool,
@@ -46,6 +50,7 @@ impl AnimationSettings {
             duration: self.duration.unwrap_or(default.duration),
             hold: self.hold.unwrap_or(default.hold),
             boomerang: self.boomerang.unwrap_or(default.boomerang),
+            zoom: self.zoom.unwrap_or(default.zoom),
             repeat: self.no_loop.map_or(default.repeat, |no_loop| !no_loop),
         }
     }

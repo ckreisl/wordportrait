@@ -12,6 +12,7 @@ pub mod animation;
 pub mod animation_config;
 pub mod bands;
 pub mod bitmap;
+mod camera;
 pub mod canvas;
 pub mod config;
 mod engine;

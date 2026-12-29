@@ -56,6 +56,8 @@ pub struct AnimationConfig {
     pub hold: f32,
     /// Whether the words disappear again afterwards.
     pub boomerang: bool,
+    /// Whether the camera starts close to a word and pulls back during the build-up.
+    pub zoom: bool,
     /// Whether the animation starts again at its end.
     pub repeat: bool,
 }
@@ -68,6 +70,7 @@ impl Default for AnimationConfig {
             duration: 6.0,
             hold: 2.0,
             boomerang: false,
+            zoom: false,
             repeat: true,
         }
     }

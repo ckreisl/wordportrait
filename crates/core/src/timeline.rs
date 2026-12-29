@@ -9,10 +9,12 @@ use crate::{
 const REWIND_SPEED: usize = 2;
 
 /// A part of the animation in which nothing changes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Step {
     /// How many words are visible.
     pub words: usize,
+    /// The position of the camera, from 0 (start) to 1 (whole photo).
+    pub camera: f32,
     /// How many frames it lasts.
     pub frames: u32,
 }
@@ -27,30 +29,46 @@ pub struct Timeline {
 
 impl Timeline {
     /// Plans the whole animation for words in drawing order.
-    pub fn new(words: &[PlacedWord], config: &AnimationConfig, frames_per_second: u32) -> Self {
+    ///
+    /// If the camera moves, `opening` is the word it starts on, which is there from the start.
+    pub fn new(
+        words: &[PlacedWord],
+        config: &AnimationConfig,
+        frames_per_second: u32,
+        opening: Option<usize>,
+    ) -> Self {
         let frames = |seconds: f32| (seconds * frames_per_second as f32).round() as usize;
         let build_up = frames(config.duration).max(1);
 
         let first_frame = |moment: f64| ((moment * build_up as f64) as usize).min(build_up - 1);
-        let appears: Vec<_> = moments(words, config.style).into_iter().map(first_frame).collect();
+        let mut appears: Vec<_> =
+            moments(words, config.style).into_iter().map(first_frame).collect();
+        if let Some(opening) = opening {
+            appears[opening] = 0;
+        }
         let mut order: Vec<_> = (0..words.len()).collect();
         order.sort_by_key(|&index| appears[index]);
 
-        let build_up: Vec<_> = (0..build_up)
-            .map(|frame| order.partition_point(|&index| appears[index] <= frame))
-            .collect();
-        let hold = std::iter::repeat_n(words.len(), frames(config.hold));
+        let last_frame = (build_up - 1).max(1) as f32;
+        let frame = |number: usize| Step {
+            words: order.partition_point(|&index| appears[index] <= number),
+            camera: if opening.is_some() { number as f32 / last_frame } else { 1.0 },
+            frames: 1,
+        };
+        let build_up: Vec<_> = (0..build_up).map(frame).collect();
+        let finished = Step { words: words.len(), camera: 1.0, frames: 1 };
+        let hold = std::iter::repeat_n(finished, frames(config.hold));
         let rewind = build_up.iter().rev().copied().step_by(REWIND_SPEED);
         let rewind = rewind.filter(|_| config.boomerang);
-        let counts: Vec<_> = build_up.iter().copied().chain(hold).chain(rewind).collect();
+        let frames: Vec<_> = build_up.iter().copied().chain(hold).chain(rewind).collect();
 
-        Self { order, steps: merge_equal(&counts) }
+        Self { order, steps: merge_equal(&frames) }
     }
 }
 
-fn merge_equal(counts: &[usize]) -> Vec<Step> {
-    let step = |same: &[usize]| Step { words: same[0], frames: same.len() as u32 };
-    counts.chunk_by(|a, b| a == b).map(step).collect()
+fn merge_equal(frames: &[Step]) -> Vec<Step> {
+    let merge = |same: &[Step]| Step { frames: same.len() as u32, ..same[0] };
+    frames.chunk_by(|a, b| a == b).map(merge).collect()
 }
 
 /// When each word appears, from 0 (start) to 1 (end of the build-up).
@@ -111,7 +129,7 @@ mod tests {
     }
 
     fn plan(words: &[PlacedWord], config: &AnimationConfig) -> Vec<Step> {
-        Timeline::new(words, config, 20).steps
+        Timeline::new(words, config, 20, None).steps
     }
 
     fn length(steps: &[Step]) -> u32 {
@@ -157,7 +175,7 @@ mod tests {
 
     #[test]
     fn scattering_keeps_words_in_their_pass() {
-        let order = Timeline::new(&words(), &AnimationConfig::default(), 20).order;
+        let order = Timeline::new(&words(), &AnimationConfig::default(), 20, None).order;
 
         assert!(order[..4].iter().all(|&index| index < 4));
         assert!(!order.is_sorted());
@@ -166,15 +184,25 @@ mod tests {
     #[test]
     fn a_sweep_goes_down_once_through_all_sizes() {
         let config = AnimationConfig { style: Style::Sweep, ..Default::default() };
-        let order = Timeline::new(&words(), &config, 20).order;
+        let order = Timeline::new(&words(), &config, 20, None).order;
 
         assert!(order.is_sorted_by_key(|&index| words()[index].y));
+    }
+
+    #[test]
+    fn a_moving_camera_starts_with_its_word() {
+        let config = AnimationConfig { style: Style::Sweep, ..Default::default() };
+        let Timeline { order, steps } = Timeline::new(&words(), &config, 20, Some(3));
+
+        assert!(order[..steps[0].words].contains(&3));
+        assert_eq!((steps[0].camera, steps.last().unwrap().camera), (0.0, 1.0));
+        assert_eq!(length(&steps), 160);
     }
 
     #[test]
     fn artworks_without_words_stay_empty() {
         let steps = plan(&[], &AnimationConfig::default());
 
-        assert_eq!(steps, [Step { words: 0, frames: 160 }]);
+        assert_eq!(steps, [Step { words: 0, camera: 1.0, frames: 160 }]);
     }
 }
