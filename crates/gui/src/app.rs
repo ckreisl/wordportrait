@@ -14,7 +14,7 @@ use crate::{
     action::{Action, ActionState},
     canvas::Shown,
     dialog::{Decision, Dialog, Dialogs},
-    files::{FileEvent, Files, Photo},
+    files::{FileEvent, Files, Photo, STILL_SAVING},
     history::History,
     menu,
     notice::Notice,
@@ -255,6 +255,12 @@ impl App {
 
 impl eframe::App for App {
     fn logic(&mut self, context: &Context, _: &mut Frame) {
+        if context.input(|input| input.viewport().close_requested())
+            && !self.files.confirm_closing()
+        {
+            context.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.notice = Some(Notice::warning(STILL_SAVING.to_owned()));
+        }
         self.handle_shortcuts(context);
         self.collect_files(context);
         self.collect_preview(context);

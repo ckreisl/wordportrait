@@ -5,8 +5,10 @@ mod support;
 
 use std::fs;
 
-use eframe::egui::{Key, Modifiers, accesskit::Role};
-use egui_kittest::kittest::Queryable;
+use eframe::egui::{Key, Modifiers, ViewportCommand, ViewportEvent, ViewportId, accesskit::Role};
+use egui_kittest::{Harness, kittest::Queryable};
+use tempfile::TempDir;
+use wordportrait_gui::App;
 
 use support::{app_with_photo, button, wait_for};
 
@@ -47,8 +49,8 @@ fn cancelling_an_export_saves_nothing() {
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
 }
 
-#[test]
-fn a_running_export_can_be_cancelled() {
+/// The application while it saves an animation next to the photo.
+fn app_with_export() -> (Harness<'static, App>, TempDir) {
     let (mut harness, folder) = app_with_photo();
     wait_for(&mut harness, "400 × 300 pixels");
 
@@ -58,8 +60,33 @@ fn a_running_export_can_be_cancelled() {
     harness.run_steps(8);
     button(&harness, "Save").click();
     wait_for(&mut harness, "Cancel export");
+
+    (harness, folder)
+}
+
+#[test]
+fn a_running_export_can_be_cancelled() {
+    let (mut harness, folder) = app_with_export();
+
     button(&harness, "Cancel export").click();
     wait_for(&mut harness, "400 × 300 pixels");
 
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn closing_during_an_export_needs_a_second_try() {
+    let (mut harness, _folder) = app_with_export();
+    let mut stays_open = || {
+        let viewport = harness.input_mut().viewports.entry(ViewportId::ROOT).or_default();
+        viewport.events.push(ViewportEvent::Close);
+        harness.step();
+
+        let commands = &harness.output().viewport_output[&ViewportId::ROOT].commands;
+        commands.contains(&ViewportCommand::CancelClose)
+    };
+
+    assert!(stays_open());
+    assert!(!stays_open());
+    wait_for(&mut harness, "Close the window again");
 }

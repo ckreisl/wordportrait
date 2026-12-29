@@ -24,6 +24,10 @@ use crate::{
     worker::Finished,
 };
 
+/// Explains why [`Files::confirm_closing`] kept the window open.
+pub const STILL_SAVING: &str =
+    "The animation is not saved yet. Close the window again to quit without it.";
+
 /// An open photo.
 pub struct Photo {
     /// Where it was loaded from.
@@ -56,11 +60,6 @@ struct ExportProgress {
 }
 
 impl ExportProgress {
-    fn restart(&self) {
-        self.percent.store(0, Ordering::Relaxed);
-        self.is_cancelled.store(false, Ordering::Relaxed);
-    }
-
     fn report(&self, part: f32) -> ControlFlow<()> {
         self.percent.store((part * 100.0) as u32, Ordering::Relaxed);
 
@@ -81,7 +80,9 @@ pub struct Files {
     photo: Option<Task<Photo>>,
     font: Option<Task<NamedFont>>,
     saved: Option<Task<PathBuf>>,
-    export: Arc<ExportProgress>,
+    /// Set if the file that was saved last is an animation.
+    export: Option<Arc<ExportProgress>>,
+    has_warned_about_closing: bool,
 }
 
 impl Files {
@@ -127,20 +128,36 @@ impl Files {
         if self.is_loading() {
             return Some("Loading photo…".to_owned());
         }
-        self.is_saving().then(|| match self.export.percent.load(Ordering::Relaxed) {
-            0 => "Saving…".to_owned(),
-            percent => format!("Saving animation… {percent} %"),
+        self.is_saving().then(|| match &self.export {
+            Some(export) => {
+                format!("Saving animation… {} %", export.percent.load(Ordering::Relaxed))
+            }
+            None => "Saving…".to_owned(),
         })
     }
 
-    /// Whether the work can be stopped with [`Self::cancel_export`].
+    /// Whether an animation is being saved, which [`Self::cancel_export`] can stop.
     pub fn is_exporting(&self) -> bool {
-        self.is_saving() && self.export.percent.load(Ordering::Relaxed) > 0
+        self.is_saving() && self.export.is_some()
     }
 
     /// Stops saving an animation. No file is written then.
     pub fn cancel_export(&self) {
-        self.export.is_cancelled.store(true, Ordering::Relaxed);
+        if let Some(export) = &self.export {
+            export.is_cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether the window may close. Animations take long, so the user has to ask twice, and
+    /// then loses the one that is being saved.
+    pub fn confirm_closing(&mut self) -> bool {
+        if self.is_exporting() && !self.has_warned_about_closing {
+            self.has_warned_about_closing = true;
+            return false;
+        }
+
+        self.cancel_export();
+        true
     }
 
     /// Blocks until an artwork that is being saved is complete.
@@ -198,8 +215,10 @@ impl Files {
         };
 
         animation.zoom &= can_zoom(&path);
-        let export = Arc::clone(&self.export);
-        export.restart();
+        let export = Arc::<ExportProgress>::default();
+        let is_animated = OutputFormat::from_path(&path).is_ok_and(OutputFormat::is_animated);
+        self.export = is_animated.then(|| Arc::clone(&export));
+        self.has_warned_about_closing = false;
         self.saved = Some(Task::spawn(context, move || {
             let Finished { artwork, job, .. } = &*finished;
             let rendered =
