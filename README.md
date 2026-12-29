@@ -57,6 +57,15 @@ It consists of 24,636 words. Runtime: 0.6 s on a laptop.
 Each picture names the option that matters most. All of them also use `--brighten 0.5`,
 and most a higher `--detail`. Everything is available in the desktop application too.
 
+You can also save how the portrait builds up, as a video or a GIF:
+
+<p align="center">
+  <img src="docs/images/zoom.gif" width="400" alt="Animation: the view pulls back from a single word until the whole portrait is visible">
+</p>
+
+This one uses the settings of the first picture and `--zoom -o portrait.mp4`. It was made
+smaller and turned into a GIF for this page.
+
 ## Download
 
 Get the latest version from the
@@ -101,8 +110,8 @@ change can be undone.
 To use your own font, choose it in the settings or drop the file onto the window.
 
 "Save as…" writes a PNG, JPEG or SVG file. Choose SVG for a vector graphic, which stays
-sharp at any size. "Export animation…" writes an MP4 video or a GIF that shows how the
-portrait builds up, also in the shape of a phone screen.
+sharp at any size. "Export animation…", the film icon next to it, writes an MP4 video or
+a GIF that shows how the portrait builds up, also in the shape of a phone screen.
 
 For large photos, switch off "Auto render": the portrait then changes only when you
 press "Render".
