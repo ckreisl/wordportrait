@@ -4617,7 +4617,7 @@ dependencies = [
 
 [[package]]
 name = "wordportrait-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4632,7 +4632,7 @@ dependencies = [
 
 [[package]]
 name = "wordportrait-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ab_glyph",
  "criterion",
@@ -4644,7 +4644,7 @@ dependencies = [
 
 [[package]]
 name = "wordportrait-files"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "color_quant",
@@ -4659,7 +4659,7 @@ dependencies = [
 
 [[package]]
 name = "wordportrait-gui"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "eframe",
