@@ -1,10 +1,27 @@
 //! Dialogs on top of the application.
 
-use eframe::egui::{Align, Context, Frame, Grid, Id, Layout, Modal, RichText, Ui};
-
+use eframe::egui::{Align, Context, Frame, Id, Layout, Margin, Modal, RichText, Ui};
 use image::DynamicImage;
 
-use crate::{action::SHORTCUTS, camera::Camera, export::Export};
+use crate::{action::Action, camera::Camera, export::Export};
+
+/// Actions with shortcuts, by topic.
+const FILE: (&str, &[Action]) =
+    ("File", &[Action::OpenPhoto, Action::SaveArtwork, Action::ExportAnimation, Action::Quit]);
+const EDIT: (&str, &[Action]) = ("Edit", &[Action::Undo, Action::Redo, Action::Render]);
+const HELP: (&str, &[Action]) = ("Help", &[Action::ShowShortcuts]);
+const VIEW: (&str, &[Action]) = (
+    "View",
+    &[
+        Action::ToggleCompare,
+        Action::ToggleOriginal,
+        Action::TogglePanel,
+        Action::ZoomIn,
+        Action::ZoomOut,
+        Action::ZoomToFit,
+        Action::ZoomToActualSize,
+    ],
+);
 
 /// Mouse and touch gestures that work on the image.
 const GESTURES: [(&str, &str); 3] =
@@ -71,7 +88,8 @@ impl Dialog {
         let modal = Modal::new(Id::unique("dialog"));
         let frame = Frame::popup(&context.global_style()).inner_margin(MARGIN);
         let response = modal.frame(frame).show(context, |ui| {
-            let width: f32 = if matches!(self, Self::Camera(_)) { 560.0 } else { 380.0 };
+            let is_wide = matches!(self, Self::Shortcuts | Self::Camera(_));
+            let width: f32 = if is_wide { 560.0 } else { 380.0 };
             ui.set_width(width.min(context.content_rect().width() - 2.0 * MARGIN - 16.0));
             match self {
                 Self::Shortcuts => show_shortcuts(ui),
@@ -99,27 +117,52 @@ fn show_shortcuts(ui: &mut Ui) {
     ui.heading("Keyboard shortcuts");
     ui.add_space(8.0);
 
-    Grid::new("shortcuts").num_columns(2).striped(true).min_col_width(180.0).show(ui, |ui| {
-        // Simple shortcuts are used more often than those with Shift.
-        let (with_shift, simple): (Vec<_>, Vec<_>) =
-            SHORTCUTS.iter().partition(|(shortcut, _)| shortcut.modifiers.shift);
-
-        for (shortcut, action) in simple.into_iter().chain(with_shift) {
-            let text = ui.ctx().format_shortcut(&shortcut);
-            if action.shortcut_text(ui.ctx()).as_ref() == Some(&text) {
-                show_entry(ui, action.label(), &text);
-            }
+    ui.spacing_mut().item_spacing.x = 32.0;
+    ui.columns_const(|[left, right]| {
+        for topic in [FILE, EDIT, HELP] {
+            show_topic(left, topic);
         }
+        show_topic(right, VIEW);
+
+        show_title(right, "Mouse and touch");
         for (name, gesture) in GESTURES {
-            show_entry(ui, name, gesture);
+            show_entry(right, name, |ui| _ = ui.weak(gesture));
         }
     });
 }
 
-fn show_entry(ui: &mut Ui, name: &str, input: &str) {
-    ui.label(name);
-    ui.label(RichText::new(input).strong());
-    ui.end_row();
+fn show_topic(ui: &mut Ui, (title, actions): (&str, &[Action])) {
+    show_title(ui, title);
+    for action in actions {
+        let keys = action.shortcut_text(ui.ctx()).unwrap_or_default();
+        show_entry(ui, action.label(), |ui| show_keys(ui, &keys));
+    }
+}
+
+fn show_title(ui: &mut Ui, title: &str) {
+    ui.add_space(8.0);
+    ui.label(RichText::new(title).strong());
+}
+
+/// Draws a name on the left and what to press on the right, which is filled from right to left.
+fn show_entry(ui: &mut Ui, name: &str, show_input: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.label(name);
+        ui.with_layout(Layout::right_to_left(Align::Center), show_input);
+    });
+}
+
+/// Draws every key of a shortcut as a small keycap.
+fn show_keys(ui: &mut Ui, keys: &str) {
+    ui.spacing_mut().item_spacing.x = 4.0;
+
+    for key in keys.rsplit('+') {
+        Frame::new()
+            .fill(ui.visuals().widgets.inactive.weak_bg_fill)
+            .corner_radius(4)
+            .inner_margin(Margin::symmetric(6, 2))
+            .show(ui, |ui| ui.small(key));
+    }
 }
 
 fn show_about(ui: &mut Ui) {
@@ -135,4 +178,17 @@ fn show_about(ui: &mut Ui) {
         "Based on an idea by Jeff Clark",
         "http://www.neoformix.com/2008/EinsteinWordPortrait.html",
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::action::SHORTCUTS;
+
+    #[test]
+    fn every_shortcut_is_listed() {
+        let listed = [FILE, EDIT, HELP, VIEW].map(|(_, actions)| actions).concat();
+
+        assert!(SHORTCUTS.iter().all(|(_, action)| listed.contains(action)));
+    }
 }

@@ -165,6 +165,22 @@ fn snapshots_show_every_pass() {
 }
 
 #[test]
+fn snapshots_of_a_longer_run_are_removed() {
+    let folder = folder_with_photo();
+    let passes = folder.path().join("passes");
+    let count = || fs::read_dir(&passes).unwrap().count();
+    let args = ["photo.png", "--snapshots", "passes", "--force"];
+    assert!(wordportrait(folder.path(), &args).status.success());
+    fs::write(passes.join("notes.txt"), "mine").unwrap();
+    assert!(count() > 6);
+
+    let short = [&args[..], &["--min-size", "40"]].concat();
+    assert!(wordportrait(folder.path(), &short).status.success());
+
+    assert_eq!(count(), 2, "one pass and the file of the user");
+}
+
+#[test]
 fn balanced_words_are_reported() {
     let folder = folder_with_photo();
     let words = ["photo.png", "--text", "light", "--text", "of", "--force"];

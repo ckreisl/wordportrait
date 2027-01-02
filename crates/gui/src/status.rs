@@ -8,6 +8,7 @@ use crate::{
     buttons::{Look, action_button},
     files::FileWork,
     renderer::RenderState,
+    theme::ACCENT,
     worker::Finished,
 };
 
@@ -70,7 +71,9 @@ fn show_render(ui: &mut Ui, render: &RenderState) {
     match render {
         RenderState::Idle => _ = ui.weak("No photo open"),
         RenderState::Running(fraction) => {
-            ui.add(ProgressBar::new(*fraction).desired_width(160.0).desired_height(8.0));
+            ui.add(
+                ProgressBar::new(*fraction).fill(ACCENT).desired_width(160.0).desired_height(8.0),
+            );
             ui.label(format!("Drawing words… {:.0} %", fraction * 100.0));
         }
         RenderState::Finished(finished) => show_result(ui, finished),
@@ -85,13 +88,28 @@ fn show_render(ui: &mut Ui, render: &RenderState) {
 fn show_result(ui: &mut Ui, finished: &Finished) {
     let Finished { artwork, elapsed, .. } = finished;
 
-    ui.label(format!(
-        "{} words, {} × {} pixels, {:.2} s",
-        artwork.words.len(),
+    let count = format!("{} words", grouped(artwork.words.len()));
+    ui.label(RichText::new(count).strong());
+    ui.weak(format!(
+        "{} × {} pixels, {:.2} s",
         artwork.image.width(),
         artwork.image.height(),
         elapsed.as_secs_f32()
     ));
+}
+
+/// Writes a number with a comma between groups of three digits.
+fn grouped(number: usize) -> String {
+    let digits = number.to_string();
+    let mut text = String::new();
+
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
 }
 
 /// Draws the zoom controls, from right to left.
@@ -109,4 +127,17 @@ fn show_zoom(ui: &mut Ui, state: &ActionState, percent: f32) -> Option<Action> {
     let zoom_out = action_button(ui, Action::ZoomOut, state, Look::Icon);
 
     fit.or(zoom_in).or(actual_size).or(zoom_out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_numbers_are_grouped() {
+        assert_eq!(grouped(0), "0");
+        assert_eq!(grouped(999), "999");
+        assert_eq!(grouped(26_502), "26,502");
+        assert_eq!(grouped(1_234_567), "1,234,567");
+    }
 }

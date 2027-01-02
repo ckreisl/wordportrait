@@ -17,7 +17,7 @@ const LAYOUT_PIXELS_PER_DETAIL: usize = 25_000_000;
 /// All settings of a render.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderConfig {
-    /// Words or phrases, used in rotation.
+    /// Words or phrases, used in rotation. Long lists are spread over the passes.
     pub words: Vec<String>,
     /// How often each word should appear compared to the others, in the order of the words.
     ///
@@ -47,6 +47,8 @@ pub struct RenderConfig {
     /// How far word colours move away from the background, from 0 to 1.
     pub brighten: f32,
     /// Output size as a multiple of the photo size. Follows the detail if not set.
+    ///
+    /// Enlarged artworks can have up to 400 megapixels.
     pub scale: Option<u32>,
     /// Largest accepted input image, in megapixels.
     pub max_megapixels: f64,

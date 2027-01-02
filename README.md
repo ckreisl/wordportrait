@@ -174,8 +174,9 @@ words can follow fine shapes. Each pass then uses one font size, from large to s
 
 1. **Search:** find every box that is free, evenly coloured and different enough
    from the background. Running sums make the cost per position independent of the
-   box size, and most positions are settled in groups. This step runs on
-   all processor cores.
+   box size, and most positions are settled in groups. Each pass looks for up to 16
+   different word sizes, the last one for 64, so long word lists are spread over the
+   passes. This step runs on all processor cores.
 2. **Layout:** go through these boxes from top left to bottom right and place a
    word wherever earlier words leave room. With weights, words that are ahead of their
    share wait, except in the last pass. This step runs in order, so the result
@@ -235,12 +236,13 @@ Used in the pictures on this page:
 
 - Portrait of Albert Einstein: Philippe Halsman, 1947, © Halsman Archive
 - [The Blue Marble](https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17.jpg):
-  NASA, Apollo 17, public domain
+  NASA, Apollo 17, public domain. The start screen of the desktop application shows it too
 - [28 Days Later](https://www.1001freefonts.com/28-days-later.font) font: Jens R. Ziehn,
   free for personal use, not included in this project
 
 ## License
 
 [MIT](LICENSE). The bundled DejaVu Sans Bold font has
-[its own license](crates/core/assets/DejaVuSans-Bold.LICENSE.txt). The license does not
-cover the Einstein portrait and the pictures made from it.
+[its own license](crates/core/assets/DejaVuSans-Bold.LICENSE.txt), and so does
+[IBM Plex Sans](crates/gui/assets/IBMPlexSans.LICENSE.txt), the font of the desktop
+application. The license does not cover the Einstein portrait and the pictures made from it.

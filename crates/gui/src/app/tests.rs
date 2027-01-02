@@ -61,7 +61,7 @@ fn the_mode_follows_the_photo_until_the_user_chooses_one() {
 fn mode_after_opening(harness: &mut Harness<'_, App>, color: [u8; 3]) -> ColorMode {
     let photo = DynamicImage::from(RgbImage::from_pixel(40, 30, Rgb(color)));
     let context = harness.ctx.clone();
-    harness.state_mut().files.open_shot(&context, photo, [0; 3]);
+    harness.state_mut().files.open_shot(&context, photo);
 
     let deadline = Instant::now() + Duration::from_secs(10);
     while harness.state().files.is_loading() {

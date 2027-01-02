@@ -161,34 +161,32 @@ impl Files {
         }
     }
 
-    /// Starts loading a photo. Transparent areas are shown on top of `background`.
-    pub fn open_photo(&mut self, context: &Context, path: PathBuf, background: [u8; 3]) {
-        self.prepare(context, Some(path.clone()), background, move || load_image(&path));
+    /// Starts loading a photo of up to `max_megapixels`.
+    pub fn open_photo(&mut self, context: &Context, path: PathBuf, max_megapixels: f64) {
+        self.prepare(context, Some(path.clone()), move || load_image(&path, max_megapixels));
     }
 
     /// Opens a photo from the camera. It is kept in memory only.
-    pub fn open_shot(&mut self, context: &Context, image: DynamicImage, background: [u8; 3]) {
-        self.prepare(context, None, background, || Ok(LoadedImage { image, warning: None }));
+    pub fn open_shot(&mut self, context: &Context, image: DynamicImage) {
+        self.prepare(context, None, || Ok(LoadedImage { image, warning: None }));
     }
 
     fn prepare(
         &mut self,
         context: &Context,
         path: Option<PathBuf>,
-        background: [u8; 3],
         load: impl FnOnce() -> anyhow::Result<LoadedImage> + Send + 'static,
     ) {
         let canvas_context = context.clone();
 
-        self.photo = Some(Task::spawn(context, move || {
-            Ok(Photo::new(&canvas_context, path, load()?, background))
-        }));
+        self.photo =
+            Some(Task::spawn(context, move || Ok(Photo::new(&canvas_context, path, load()?))));
     }
 
     /// Draws the file dialog, starts work on chosen files and returns what is done.
-    pub fn update(&mut self, context: &Context, background: [u8; 3]) -> Vec<FileEvent> {
+    pub fn update(&mut self, context: &Context, max_megapixels: f64) -> Vec<FileEvent> {
         match self.picker.update(context) {
-            Some(Picked::Photo(path)) => self.open_photo(context, path, background),
+            Some(Picked::Photo(path)) => self.open_photo(context, path, max_megapixels),
             Some(Picked::Font(path)) => self.open_font(context, path),
             Some(Picked::Target(path)) => self.save(context, path),
             None => {}
@@ -255,7 +253,7 @@ mod tests {
     fn a_shot_has_no_file() {
         let context = Context::default();
         let mut files = Files::default();
-        files.open_shot(&context, DynamicImage::new_rgb8(4, 2), [255; 3]);
+        files.open_shot(&context, DynamicImage::new_rgb8(4, 2));
 
         let deadline = Instant::now() + Duration::from_secs(10);
         let photo = loop {

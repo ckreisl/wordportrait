@@ -48,7 +48,7 @@ fn run(args: Args) -> Result<()> {
     let mut config = settings.into_config();
     config.validate()?;
 
-    let LoadedImage { image, warning } = files::load_image(&args.input)?;
+    let LoadedImage { image, warning } = files::load_image(&args.input, config.max_megapixels)?;
     if let Some(warning) = warning.filter(|_| !args.quiet) {
         eprintln!("warning: {warning}");
     }

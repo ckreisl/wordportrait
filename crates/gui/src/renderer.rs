@@ -37,13 +37,18 @@ impl RenderState {
             | Error::InvalidSetting { name: "text", .. } => {
                 "The image is out of date. Check the words.".to_owned()
             }
-            Error::ImageTooLarge { actual, limit } => format!(
-                "The photo has {actual:.0} megapixels, but the limit is {limit:.0}. \
-                 Raise the photo limit under Advanced."
-            ),
+            Error::ImageTooLarge { actual, limit } => too_large(*actual, *limit),
             error => error.to_string(),
         })
     }
+}
+
+/// Says what to do about a photo above the limit.
+pub fn too_large(actual: f64, limit: f64) -> String {
+    format!(
+        "The photo has {actual:.0} megapixels, but the limit is {limit:.0}. \
+         Raise the photo limit under Advanced."
+    )
 }
 
 /// Starts renders and knows whether the last one still fits the settings.

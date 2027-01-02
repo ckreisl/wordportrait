@@ -1,14 +1,14 @@
-//! The application: owns all state and connects the parts of the window.
+//! The application: owns all state and performs actions.
 
-mod layout;
 #[cfg(test)]
 mod tests;
+mod view;
 
 use std::path::PathBuf;
 
 use eframe::{
     Frame, Storage,
-    egui::{CentralPanel, Context, Key, Ui, ViewportCommand},
+    egui::{Context, Key, Ui, ViewportCommand},
     glow::Context as Context3d,
 };
 
@@ -28,6 +28,7 @@ use crate::{
     renderer::Renderer,
     settings::Settings,
     theme,
+    welcome::Example,
 };
 
 /// The desktop application.
@@ -42,6 +43,7 @@ pub struct App {
 
     is_panel_open: bool,
     dialogs: Dialogs,
+    example: Example,
     notice: Option<Notice>,
 }
 
@@ -64,6 +66,7 @@ impl App {
             recent: RecentPhotos::default(),
             is_panel_open: true,
             dialogs: Dialogs::default(),
+            example: Example::default(),
             notice: None,
         };
 
@@ -136,7 +139,7 @@ impl App {
     fn open_photo(&mut self, context: &Context, path: PathBuf) {
         // It returns to the list once it is known to be readable.
         self.recent.forget(&path);
-        self.files.open_photo(context, path, self.settings.config.background);
+        self.files.open_photo(context, path, self.settings.config.max_megapixels);
     }
 
     fn ask_target(&mut self, format: OutputFormat) {
@@ -157,7 +160,7 @@ impl App {
     }
 
     fn collect_files(&mut self, context: &Context) {
-        for event in self.files.update(context, self.settings.config.background) {
+        for event in self.files.update(context, self.settings.config.max_megapixels) {
             match event {
                 FileEvent::Photo(photo) => self.show_photo(context, photo),
                 FileEvent::Font(font) => self.settings.font = font,
@@ -238,21 +241,14 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _: &mut Frame) {
         let state = self.action_state();
 
-        let bars = self.show_bars(ui, &state);
-        let panel = self.show_panel(ui, &state);
-        let image = CentralPanel::default()
-            .frame(theme::canvas_frame(ui.visuals()))
-            .show(ui, |ui| self.show_image(ui, &state))
-            .inner;
+        let action = self.show_window(ui, &state);
         match self.dialogs.show(ui.ctx()) {
             Some(Decision::Export) => self.ask_target(self.dialogs.export.format),
-            Some(Decision::Photo(image)) => {
-                self.files.open_shot(ui.ctx(), image, self.settings.config.background);
-            }
+            Some(Decision::Photo(image)) => self.files.open_shot(ui.ctx(), image),
             Some(Decision::Close) | None => {}
         }
 
-        if let Some(action) = bars.or(panel).or(image) {
+        if let Some(action) = action {
             self.perform(ui.ctx(), action);
         }
         self.follow_settings(ui.ctx());

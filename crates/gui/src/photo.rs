@@ -27,15 +27,10 @@ pub struct Photo {
 }
 
 impl Photo {
-    /// Prepares a photo for showing it. Transparent areas are shown on top of `background`.
-    pub fn new(
-        context: &Context,
-        path: Option<PathBuf>,
-        loaded: LoadedImage,
-        background: [u8; 3],
-    ) -> Self {
+    /// Prepares a photo for showing it.
+    pub fn new(context: &Context, path: Option<PathBuf>, loaded: LoadedImage) -> Self {
         let LoadedImage { image, warning } = loaded;
-        let preview = photo_to_texture_image(&image, background);
+        let preview = photo_to_texture_image(&image);
 
         Self {
             path,

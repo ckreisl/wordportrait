@@ -3,13 +3,14 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui::Context;
-use egui_file_dialog::{DialogState, FileDialog};
+use egui_file_dialog::{DialogState, FileDialog, Filter};
 use wordportrait_files::{OutputFormat, PHOTO_EXTENSIONS};
 
 use crate::file_dialog;
 
 const IMAGE_FILTER: &str = "Images";
 const FONT_FILTER: &str = "Fonts";
+const FONT_EXTENSIONS: [&str; 2] = ["ttf", "otf"];
 
 /// Names and extensions of the file types an artwork can be saved as.
 const SAVE_TYPES: [(OutputFormat, &str, &str); 5] = [
@@ -39,8 +40,8 @@ pub struct Picker {
 impl Default for Picker {
     fn default() -> Self {
         let dialog = file_dialog::new()
-            .add_file_filter_extensions(IMAGE_FILTER, PHOTO_EXTENSIONS.to_vec())
-            .add_file_filter_extensions(FONT_FILTER, vec!["ttf", "otf"]);
+            .add_file_filter(IMAGE_FILTER, Filter::new(is_photo))
+            .add_file_filter(FONT_FILTER, Filter::new(is_font));
         let dialog = SAVE_TYPES.iter().fold(dialog, |dialog, (_, name, extension)| {
             dialog.add_save_extension(name, extension)
         });
@@ -114,9 +115,18 @@ fn dropped(context: &Context) -> Option<Picked> {
     Some(if is_font(&path) { Picked::Font(path) } else { Picked::Photo(path) })
 }
 
+fn is_photo(path: &Path) -> bool {
+    has_extension(path, &PHOTO_EXTENSIONS)
+}
+
 fn is_font(path: &Path) -> bool {
+    has_extension(path, &FONT_EXTENSIONS)
+}
+
+/// Ignores case, as many cameras write `IMG_1234.JPG`.
+fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     path.extension()
-        .is_some_and(|name| name.eq_ignore_ascii_case("ttf") || name.eq_ignore_ascii_case("otf"))
+        .is_some_and(|name| extensions.iter().any(|extension| name.eq_ignore_ascii_case(extension)))
 }
 
 #[cfg(test)]
@@ -124,7 +134,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fonts_are_recognised_by_extension() {
+    fn files_are_recognised_by_extension() {
+        assert!(is_photo(Path::new("a/IMG_1234.JPG")));
+        assert!(is_photo(Path::new("b.webp")));
+        assert!(!is_photo(Path::new("b.ttf")));
         assert!(is_font(Path::new("a/b.TTF")));
         assert!(is_font(Path::new("b.otf")));
         assert!(!is_font(Path::new("ttf")));

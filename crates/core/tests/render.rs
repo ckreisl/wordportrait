@@ -3,11 +3,11 @@
 
 mod support;
 
-use std::ops::ControlFlow;
+use std::{collections::BTreeSet, ops::ControlFlow};
 
 use support::{find_candidates_simple, portrait};
 use wordportrait_core::{
-    Artwork, ColorMode, Error, Font, PassReport, RenderConfig, RenderObserver,
+    Artwork, ColorMode, Error, Font, PassReport, PlacedWord, RenderConfig, RenderObserver,
     layout::{Layout, Offer},
     raster::{Channels, Grey},
     render,
@@ -155,6 +155,35 @@ fn oversized_images_are_rejected() {
     let result = render(&portrait(300, 240), &config, &Font::default(), &mut ());
 
     assert!(matches!(result, Err(Error::ImageTooLarge { .. })));
+}
+
+#[test]
+fn oversized_artworks_are_rejected() {
+    let photo = image::DynamicImage::new_luma8(3000, 2000);
+    let config = RenderConfig { scale: Some(8), max_megapixels: 6.0, ..Default::default() };
+    assert_eq!(render(&photo, &config, &Font::default(), &mut ()).err(), None);
+
+    let photo = image::DynamicImage::new_luma8(3200, 2000);
+    let config = RenderConfig { max_megapixels: 7.0, ..config };
+    let result = render(&photo, &config, &Font::default(), &mut ());
+    assert!(matches!(result, Err(Error::OutputTooLarge { .. })));
+}
+
+#[test]
+fn long_word_lists_are_spread_over_the_passes() {
+    // Each word is wider than the one before.
+    let words: Vec<_> = (1..=40).map(|length| "i".repeat(length)).collect();
+    let config = RenderConfig { words, ..Default::default() };
+    // Evenly coloured, so that wide words fit as well.
+    let photo = image::GrayImage::from_pixel(600, 480, image::Luma([200])).into();
+    let artwork = render(&photo, &config, &Font::default(), &mut ()).unwrap();
+
+    let words_of = |pass: &[PlacedWord]| pass.iter().map(|word| word.word).collect::<BTreeSet<_>>();
+    let passes: Vec<_> = artwork.words.chunk_by(|a, b| a.font_size == b.font_size).collect();
+    // The last pass may try more words to fill the gaps.
+    let (_, passes) = passes.split_last().unwrap();
+    assert!(passes.iter().all(|pass| words_of(pass).len() <= 16));
+    assert!(words_of(&passes.concat()).len() > 16, "later passes try other words");
 }
 
 struct StopAfter {

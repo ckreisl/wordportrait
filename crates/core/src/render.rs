@@ -15,6 +15,9 @@ use crate::{
     window::MAX_SIDE,
 };
 
+/// Largest artwork that enlarging with a scale may create. In colour, it takes 1.2 GB.
+const MAX_ENLARGED_MEGAPIXELS: f64 = 400.0;
+
 /// The finished image.
 #[derive(Debug, Clone)]
 pub struct Artwork {
@@ -122,7 +125,8 @@ pub fn render(
 ) -> Result<Artwork> {
     config.validate()?;
     config.words.iter().try_for_each(|word| font.check_support(word))?;
-    check_size(image, config.max_megapixels)?;
+    check_size((image.width(), image.height()), config.max_megapixels)?;
+    check_output_size(image, config.scale)?;
 
     with_cores(config.parallel, || match config.color_mode {
         ColorMode::Grey => render_channels::<Grey, 1>(image, config, font, observer),
@@ -143,8 +147,9 @@ pub fn with_cores<T: Send>(all: bool, work: impl FnOnce() -> T + Send) -> T {
         .install(work)
 }
 
-fn check_size(image: &DynamicImage, limit: f64) -> Result<()> {
-    let (width, height) = (image.width() as usize, image.height() as usize);
+/// Checks that a photo can be rendered. `limit` is in megapixels.
+pub fn check_size((width, height): (u32, u32), limit: f64) -> Result<()> {
+    let (width, height) = (width as usize, height as usize);
     let actual = (width * height) as f64 / 1e6;
 
     if width == 0 || height == 0 {
@@ -156,6 +161,19 @@ fn check_size(image: &DynamicImage, limit: f64) -> Result<()> {
     } else {
         Ok(())
     }
+}
+
+/// Refuses a `scale` that could take more memory than there is.
+///
+/// Without one, the output follows the detail, which is already limited.
+fn check_output_size(image: &DynamicImage, scale: Option<u32>) -> Result<()> {
+    let scale = f64::from(scale.unwrap_or(1));
+    let actual = f64::from(image.width()) * f64::from(image.height()) * scale * scale / 1e6;
+
+    if scale > 1.0 && actual > MAX_ENLARGED_MEGAPIXELS {
+        return Err(Error::OutputTooLarge { actual, limit: MAX_ENLARGED_MEGAPIXELS });
+    }
+    Ok(())
 }
 
 fn render_channels<Kind: Channels<C>, const C: usize>(

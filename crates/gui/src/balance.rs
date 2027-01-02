@@ -2,7 +2,12 @@
 
 use eframe::egui::{DragValue, Grid, Label, Ui};
 
-use crate::{hints, rows::info_icon, settings::Settings, worker::Finished};
+use crate::{
+    hints,
+    rows::{info_icon, short},
+    settings::Settings,
+    worker::Finished,
+};
 
 /// Width at which long phrases are cut off.
 const WORD_WIDTH: f32 = 100.0;
@@ -57,7 +62,11 @@ fn show_word(
         .inner;
 
     let mut weight = settings.weights.get(word);
-    let control = DragValue::new(&mut weight).range(0.1..=1000.0).speed(0.1).max_decimals(1);
+    let control = DragValue::new(&mut weight)
+        .range(0.1..=1000.0)
+        .speed(0.1)
+        .max_decimals(1)
+        .custom_formatter(|value, _| short(value));
     if ui.add(control).labelled_by(label.id).changed() {
         settings.weights.set(word, weight);
     }

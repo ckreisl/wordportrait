@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use eframe::egui::{
-    Align2, Color32, Context, FontId, Id, LayerId, Order, Rect, RichText, Spinner, Stroke,
-    StrokeKind, Ui, vec2,
+    Align2, Color32, ColorImage, Context, FontId, Id, Image, LayerId, Order, Rect, Spinner, Stroke,
+    StrokeKind, TextureHandle, TextureOptions, Ui, vec2,
 };
 use egui_phosphor::regular as icons;
 
@@ -12,16 +12,63 @@ use crate::{
     action::{Action, ActionState},
     buttons::{Look, action_button},
     menu::show_recent,
+    theme::ACCENT,
 };
 
-/// About half the height of the welcome text, to centre it.
-const HALF_HEIGHT: f32 = 145.0;
+/// An artwork of this application, made from a photo by NASA (Apollo 17, public domain).
+static EXAMPLE: &[u8] = include_bytes!("../assets/earth.jpg");
+
+/// Sides between which the example is drawn. There is none if it would be smaller.
+const EXAMPLE_SIDE: [f32; 2] = [120.0, 300.0];
+
+/// Height of the text and the buttons, of the title above the recent photos, and of each photo.
+const TEXT_HEIGHT: f32 = 152.0;
+const RECENT_TITLE_HEIGHT: f32 = 48.0;
+const RECENT_HEIGHT: f32 = 32.0;
+
+/// The example that is shown while there is no photo.
+#[derive(Default)]
+pub struct Example(Option<TextureHandle>);
+
+impl Example {
+    fn show(&mut self, ui: &mut Ui, side: f32) {
+        let texture = self.0.get_or_insert_with(|| load_example(ui.ctx()));
+        let image = Image::new((texture.id(), vec2(side, side)));
+
+        ui.add(image.corner_radius(12).alt_text("The Earth, drawn with words"));
+    }
+}
+
+fn load_example(context: &Context) -> TextureHandle {
+    let image = image::load_from_memory(EXAMPLE).expect("the example is a valid image").to_rgb8();
+    let size = [image.width() as usize, image.height() as usize];
+    let pixels = ColorImage::from_rgb(size, &image);
+
+    context.load_texture("example", pixels, TextureOptions::LINEAR)
+}
 
 /// Fills the image area while there is no photo. Returns the chosen action.
-pub fn show(ui: &mut Ui, state: &ActionState, recent: &[PathBuf]) -> Option<Action> {
+pub fn show(
+    ui: &mut Ui,
+    example: &mut Example,
+    state: &ActionState,
+    recent: &[PathBuf],
+) -> Option<Action> {
+    let recent_height = if recent.is_empty() {
+        0.0
+    } else {
+        RECENT_TITLE_HEIGHT + RECENT_HEIGHT * recent.len() as f32
+    };
+    let text_height = TEXT_HEIGHT + recent_height;
+    let free = ui.available_height() - text_height - 48.0;
+    let side = if free < EXAMPLE_SIDE[0] { 0.0 } else { free.min(EXAMPLE_SIDE[1]) };
+
     ui.vertical_centered(|ui| {
-        ui.add_space((ui.available_height() * 0.5 - HALF_HEIGHT).max(16.0));
-        ui.label(RichText::new(icons::IMAGE).size(72.0).weak());
+        ui.add_space(((ui.available_height() - side - text_height) / 2.0).max(16.0));
+        if side > 0.0 {
+            example.show(ui, side);
+            ui.add_space(16.0);
+        }
         ui.heading("Turn a photo into words");
         ui.label("Open a photo or drop one here");
         ui.add_space(8.0);
@@ -50,7 +97,7 @@ pub fn show_drop_hint(context: &Context, area: Rect) {
     }
 
     let painter = context.layer_painter(LayerId::new(Order::Foreground, Id::unique("drop hint")));
-    let accent = Stroke::new(3.0, context.global_style().visuals.selection.bg_fill);
+    let accent = Stroke::new(3.0, ACCENT);
     let target = area.shrink(16.0);
 
     painter.rect_filled(area, 0.0, Color32::from_black_alpha(180));

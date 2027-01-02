@@ -17,7 +17,7 @@ const NAME_WIDTH: f32 = 112.0;
 const RESET_WIDTH: f32 = 20.0;
 
 /// Width of the number behind a slider.
-const VALUE_WIDTH: f32 = 58.0;
+const VALUE_WIDTH: f32 = 56.0;
 
 /// Width at which explanations are wrapped.
 const HINT_WIDTH: f32 = 300.0;
@@ -106,16 +106,26 @@ pub fn control_width(ui: &Ui) -> f32 {
 
 /// Shows a fraction as a percentage.
 pub fn percent(slider: Slider<'_>) -> Slider<'_> {
-    slider.custom_formatter(|value, _| format!("{:.1} %", value * 100.0)).custom_parser(|text| {
-        let number: f64 = text.trim_end_matches('%').trim().parse().ok()?;
-        Some(number / 100.0)
-    })
+    slider.custom_formatter(|value, _| format!("{} %", short(value * 100.0))).custom_parser(
+        |text| {
+            let number: f64 = text.trim_end_matches('%').trim().parse().ok()?;
+            Some(number / 100.0)
+        },
+    )
+}
+
+/// Writes a number with one decimal, or none if that is zero.
+pub fn short(value: f64) -> String {
+    let text = format!("{value:.1}");
+
+    text.strip_suffix(".0").map_or(text.clone(), ToOwned::to_owned)
 }
 
 /// Draws the heading of a group of rows.
 pub fn section(ui: &mut Ui, title: &str) {
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     ui.separator();
+    ui.add_space(4.0);
     ui.label(RichText::new(title).strong());
 }
 
@@ -127,4 +137,16 @@ fn show_reset(ui: &mut Ui, name: &str) -> bool {
         response.on_hover_text("Reset to default").clicked()
     })
     .inner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decimals_are_shown_only_when_they_matter() {
+        assert_eq!(short(50.0), "50");
+        assert_eq!(short(0.5), "0.5");
+        assert_eq!(short(9.96), "10");
+    }
 }

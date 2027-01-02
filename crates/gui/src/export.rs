@@ -7,7 +7,8 @@ use wordportrait_files::OutputFormat;
 use crate::{
     dialog::Decision,
     hints,
-    rows::{Row, control_width, info_icon},
+    rows::{Row, control_width, info_icon, short},
+    theme,
 };
 
 const STYLES: [(Style, &str); 3] = [
@@ -122,7 +123,7 @@ impl Export {
 }
 
 fn seconds(slider: Slider<'_>) -> Slider<'_> {
-    slider.suffix(" s").max_decimals(1)
+    slider.suffix(" s").max_decimals(1).custom_formatter(|value, _| short(value))
 }
 
 fn show_list<T: Copy + PartialEq>(ui: &mut Ui, row: Row<'_, T>, options: &[(T, &str)]) {
@@ -144,7 +145,14 @@ fn show_list<T: Copy + PartialEq>(ui: &mut Ui, row: Row<'_, T>, options: &[(T, &
 fn show_buttons(ui: &mut Ui) -> Option<Decision> {
     // This side is filled from right to left.
     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-        let export = ui.button("Choose file…").clicked().then_some(Decision::Export);
+        let export = ui
+            .scope(|ui| {
+                theme::emphasize(ui.visuals_mut());
+                ui.button("Choose file…")
+            })
+            .inner
+            .clicked()
+            .then_some(Decision::Export);
         let cancel = ui.button("Cancel").clicked().then_some(Decision::Close);
 
         export.or(cancel)
