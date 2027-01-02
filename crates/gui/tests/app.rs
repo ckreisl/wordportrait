@@ -241,6 +241,38 @@ fn unreadable_photos_are_reported() {
 }
 
 #[test]
+fn camera_files_in_capitals_are_listed() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("photo.png");
+    GrayImage::new(20, 20).save(&path).unwrap();
+    for name in ["IMG_1234.JPG", "notes.txt"] {
+        std::fs::write(folder.path().join(name), "").unwrap();
+    }
+    let mut harness = app(Some(path));
+    wait_for(&mut harness, "40 × 40 pixels");
+
+    // Saving shows the folder of the photo, where opening then starts.
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    harness.run_steps(8);
+    button(&harness, "Cancel").click();
+    harness.run_steps(3);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::O);
+
+    wait_for(&mut harness, "IMG_1234.JPG");
+    assert!(harness.query_by_label_contains("notes.txt").is_none());
+}
+
+#[test]
+fn oversized_photos_are_explained() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("photo.png");
+    GrayImage::new(5001, 5000).save(&path).unwrap();
+
+    let mut harness = app(Some(path));
+    wait_for(&mut harness, "Raise the photo limit under Advanced. Then open it again.");
+}
+
+#[test]
 fn damaged_photos_are_reported() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("photo.jpg");

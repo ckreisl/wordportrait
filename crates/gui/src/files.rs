@@ -174,13 +174,13 @@ impl Files {
         }
     }
 
-    /// Starts loading a photo. Transparent areas are shown on top of `background`.
-    pub fn open_photo(&mut self, context: &Context, path: PathBuf, background: [u8; 3]) {
+    /// Starts loading a photo of up to `max_megapixels`.
+    pub fn open_photo(&mut self, context: &Context, path: PathBuf, max_megapixels: f64) {
         let canvas_context = context.clone();
 
         self.photo = Some(Task::spawn(context, move || {
-            let LoadedImage { image, warning } = load_image(&path)?;
-            let preview = photo_to_texture_image(&image, background);
+            let LoadedImage { image, warning } = load_image(&path, max_megapixels)?;
+            let preview = photo_to_texture_image(&image);
             let canvas = Canvas::new(&canvas_context, [image.width(), image.height()], preview);
 
             Ok(Photo { path, image: Arc::new(image), canvas, warning })
@@ -188,9 +188,9 @@ impl Files {
     }
 
     /// Draws the file dialog, starts work on chosen files and returns what is done.
-    pub fn update(&mut self, context: &Context, background: [u8; 3]) -> Vec<FileEvent> {
+    pub fn update(&mut self, context: &Context, max_megapixels: f64) -> Vec<FileEvent> {
         match self.picker.update(context) {
-            Some(Picked::Photo(path)) => self.open_photo(context, path, background),
+            Some(Picked::Photo(path)) => self.open_photo(context, path, max_megapixels),
             Some(Picked::Font(path)) => self.open_font(context, path),
             Some(Picked::Target(path)) => self.save(context, path),
             None => {}

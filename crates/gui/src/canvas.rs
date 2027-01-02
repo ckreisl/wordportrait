@@ -117,8 +117,8 @@ impl Canvas {
         self.is_fitted = false;
     }
 
-    /// Draws the image.
-    pub fn show(&mut self, ui: &mut Ui) {
+    /// Draws the image. `background` is behind transparent areas of the photo.
+    pub fn show(&mut self, ui: &mut Ui, background: Color32) {
         let area = ui.available_rect_before_wrap();
         let image = Rect::from_min_size(pos2(0.0, 0.0), self.size);
 
@@ -132,7 +132,7 @@ impl Canvas {
         let response = Scene::new()
             .zoom_range(MIN_SCALE..=MAX_SCALE)
             .scroll_zooms(true)
-            .show(ui, &mut view, |ui| self.show_content(ui, image, area))
+            .show(ui, &mut view, |ui| self.show_content(ui, image, area, background))
             .response;
         self.view = view;
 
@@ -155,11 +155,12 @@ impl Canvas {
     }
 
     /// Draws what is shown into the scene, which is visible in `area` of the window.
-    fn show_content(&mut self, ui: &mut Ui, image: Rect, area: Rect) {
+    fn show_content(&mut self, ui: &mut Ui, image: Rect, area: Rect, background: Color32) {
         let color = ui.visuals().widgets.noninteractive.bg_stroke.color;
         let outline = Stroke::new(1.0 / self.scale, color);
         let artwork = self.artwork.as_ref().filter(|_| self.shown != Shown::Original);
 
+        ui.painter().rect_filled(image, 0.0, background);
         // The scene takes its size from this.
         ui.image((artwork.unwrap_or(&self.photo).id(), self.size));
         if self.shown == Shown::Comparison && artwork.is_some() {
@@ -167,7 +168,9 @@ impl Canvas {
             let (left, _) = image.split_left_right_at_x(x);
             let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
 
-            ui.painter().with_clip_rect(left).image(self.photo.id(), image, whole, Color32::WHITE);
+            let painter = ui.painter().with_clip_rect(left);
+            painter.rect_filled(image, 0.0, background);
+            painter.image(self.photo.id(), image, whole, Color32::WHITE);
         }
         ui.painter().rect_stroke(image, 0.0, outline, StrokeKind::Outside);
     }

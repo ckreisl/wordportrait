@@ -1,6 +1,6 @@
 //! Arranges the parts of the window.
 
-use eframe::egui::{CentralPanel, Panel, Ui};
+use eframe::egui::{CentralPanel, Color32, Panel, Ui};
 
 use super::App;
 use crate::{
@@ -63,7 +63,10 @@ impl App {
         let mut action = None;
 
         match &mut self.photo {
-            Some(photo) => photo.canvas.show(ui),
+            Some(photo) => {
+                let [r, g, b] = self.settings.config.background;
+                photo.canvas.show(ui, Color32::from_rgb(r, g, b));
+            }
             None if self.files.is_loading() => welcome::show_loading(ui),
             None => action = welcome::show(ui, &mut self.example, state, self.recent.paths()),
         }

@@ -7,7 +7,9 @@ use eframe::egui::{
 };
 use egui_phosphor::regular as icons;
 
-use crate::{buttons::name_button, theme::success_color};
+use wordportrait_core::Error;
+
+use crate::{buttons::name_button, renderer::too_large, theme::success_color};
 
 /// How long good news stays. Problems stay until they are dismissed.
 const DISPLAY_TIME: Duration = Duration::from_secs(6);
@@ -29,7 +31,12 @@ impl Notice {
 
     /// Something went wrong.
     pub fn error(error: &anyhow::Error) -> Self {
-        Self { text: format!("{error:#}"), is_problem: true, since: Instant::now() }
+        Self::warning(match error.downcast_ref() {
+            Some(&Error::ImageTooLarge { actual, limit }) => {
+                format!("{} Then open it again.", too_large(actual, limit))
+            }
+            _ => format!("{error:#}"),
+        })
     }
 
     /// Something worked, but not as well as it should.

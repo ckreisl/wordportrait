@@ -25,39 +25,21 @@ const OVERSAMPLING: usize = 3;
 /// Shortest side of a frame in pixels. Video encoders reject smaller ones.
 const MIN_SIDE: u32 = 16;
 
-/// The canvas uses 27 bytes per output pixel before glyph masks and encoder buffers.
-const MAX_FRAME_MEGAPIXELS: f64 = 25.0;
-
-/// What a video format asks for. Frames can contain up to 25 megapixels.
+/// What a video format asks for.
 #[derive(Debug, Clone, Copy)]
 pub struct FrameFormat {
-    /// Longest side of frames shaped like the photo, from 1 to 65535 pixels.
+    /// Longest side of frames shaped like the photo, in pixels.
     pub longest_side: u32,
-    /// Frames per second, from 1 to 65535.
+    /// Frames per second.
     pub frames_per_second: u32,
 }
 
 impl FrameFormat {
-    fn dimensions(self, shape: FrameSize, photo: (u32, u32)) -> Result<(usize, usize)> {
-        if !(1..=u16::MAX as u32).contains(&self.frames_per_second) {
-            return Err(Error::InvalidSetting {
-                name: "frames_per_second",
-                reason: "must be from 1 to 65535",
-            });
-        }
-        if !(1..=u16::MAX as u32).contains(&self.longest_side) {
-            return Err(Error::InvalidSetting {
-                name: "longest_side",
-                reason: "must be from 1 to 65535",
-            });
-        }
+    fn dimensions(self, shape: FrameSize, photo: (u32, u32)) -> (usize, usize) {
         let (width, height) =
             shape.pixels().unwrap_or_else(|| photo_shape(photo, self.longest_side));
-        let pixels = f64::from(width) * f64::from(height) / 1e6;
-        if pixels > MAX_FRAME_MEGAPIXELS {
-            return Err(Error::ImageTooLarge { actual: pixels, limit: MAX_FRAME_MEGAPIXELS });
-        }
-        Ok((width as usize, height as usize))
+
+        (width as usize, height as usize)
     }
 }
 
@@ -110,7 +92,7 @@ impl<'a> Animation<'a> {
 
         let Rendered { artwork, photo, config: render, font } = rendered;
         let Artwork { words, photo_size, background, .. } = artwork;
-        let (width, height) = format.dimensions(config.frame_size, *photo_size)?;
+        let (width, height) = format.dimensions(config.frame_size, *photo_size);
         let canvas_size = (width * OVERSAMPLING, height * OVERSAMPLING);
 
         let whole = View::whole(*photo_size, canvas_size);

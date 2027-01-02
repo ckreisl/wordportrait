@@ -173,8 +173,9 @@ words can follow fine shapes. Each pass then uses one font size, from large to s
 
 1. **Search:** find every box that is free, evenly coloured and different enough
    from the background. Running sums make the cost per position independent of the
-   box size, and most positions are settled in groups. This step runs on
-   all processor cores.
+   box size, and most positions are settled in groups. Each pass looks for up to 16
+   different word sizes, the last one for 64, so long word lists are spread over the
+   passes. This step runs on all processor cores.
 2. **Layout:** go through these boxes from top left to bottom right and place a
    word wherever earlier words leave room. With weights, words that are ahead of their
    share wait, except in the last pass. This step runs in order, so the result

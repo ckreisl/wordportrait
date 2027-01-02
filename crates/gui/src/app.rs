@@ -134,7 +134,7 @@ impl App {
     fn open_photo(&mut self, context: &Context, path: PathBuf) {
         // It returns to the list once it is known to be readable.
         self.recent.forget(&path);
-        self.files.open_photo(context, path, self.settings.config.background);
+        self.files.open_photo(context, path, self.settings.config.max_megapixels);
     }
 
     fn ask_target(&mut self, format: OutputFormat) {
@@ -150,7 +150,7 @@ impl App {
     }
 
     fn collect_files(&mut self, context: &Context) {
-        for event in self.files.update(context, self.settings.config.background) {
+        for event in self.files.update(context, self.settings.config.max_megapixels) {
             match event {
                 FileEvent::Photo(photo) => self.show_photo(context, photo),
                 FileEvent::Font(font) => self.settings.font = font,

@@ -86,7 +86,7 @@ settings! { Settings {
     #[arg(long)]
     brighten: f32,
 
-    /// Image size as a multiple of the photo size, 1 to 8 [default: same as detail]
+    /// Image size as a multiple of the photo size, 1 to 8 and up to 400 megapixels [default: same as detail]
     #[arg(short, long)]
     scale: u32,
 
