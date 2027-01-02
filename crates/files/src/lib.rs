@@ -9,7 +9,7 @@ use std::{fs, path::Path};
 
 use anyhow::{Context, Result, bail};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
-use wordportrait_core::Font;
+use wordportrait_core::{Font, render::check_size};
 
 pub use save::{Progress, save_artwork, save_new_artwork};
 
@@ -64,12 +64,15 @@ pub struct LoadedImage {
 }
 
 /// Loads an image, turned the way the camera recorded it.
-pub fn load_image(path: &Path) -> Result<LoadedImage> {
+///
+/// Images above `max_megapixels` are refused before they take up memory.
+pub fn load_image(path: &Path, max_megapixels: f64) -> Result<LoadedImage> {
     let load = || -> Result<LoadedImage> {
         let reader = ImageReader::open(path)?.with_guessed_format()?;
         let is_jpeg = reader.format() == Some(ImageFormat::Jpeg);
 
         let mut decoder = reader.into_decoder()?;
+        check_size(decoder.dimensions(), max_megapixels)?;
         let orientation = decoder.orientation()?;
         let mut image = DynamicImage::from_decoder(decoder)?;
         image.apply_orientation(orientation);

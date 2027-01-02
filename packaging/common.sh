@@ -20,6 +20,7 @@ copy_documents() {
     fi
     cp LICENSE "$dist/THIRD-PARTY-LICENSES.txt" "$folder/"
     cp crates/core/assets/DejaVuSans-Bold.LICENSE.txt "$folder/"
+    cp crates/gui/assets/IBMPlexSans.LICENSE.txt "$folder/"
 }
 
 # Stops if a program does not start or has another version.

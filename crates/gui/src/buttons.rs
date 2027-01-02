@@ -2,7 +2,10 @@
 
 use eframe::egui::{Button, Checkbox, Response, Role, Ui, WidgetInfo};
 
-use crate::action::{Action, ActionState};
+use crate::{
+    action::{Action, ActionState},
+    theme,
+};
 
 /// How a button looks.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -44,9 +47,7 @@ pub fn action_button(
     let response = ui
         .scope(|ui| {
             if look == Look::Primary && is_enabled {
-                let selection = ui.visuals().selection;
-                ui.visuals_mut().override_text_color = Some(selection.stroke.color);
-                button = button.fill(selection.bg_fill);
+                theme::emphasize(ui.visuals_mut());
             }
             ui.add_enabled(is_enabled, button)
         })

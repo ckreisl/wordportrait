@@ -44,12 +44,22 @@ impl Progress {
             return Ok(());
         };
 
-        let path = folder.join(format!("pass_{:03}.png", report.index + 1));
+        let path = |pass: usize| folder.join(format!("pass_{pass:03}.png"));
+        let target = path(report.index + 1);
         report
             .frame
             .to_image()
-            .save(&path)
-            .with_context(|| format!("could not write {}", path.display()))
+            .save(&target)
+            .with_context(|| format!("could not write {}", target.display()))?;
+
+        if report.index + 1 == report.total {
+            // An earlier run with more passes left these behind.
+            for old in (report.total + 1..).map(path).take_while(|old| old.is_file()) {
+                fs::remove_file(&old)
+                    .with_context(|| format!("could not remove {}", old.display()))?;
+            }
+        }
+        Ok(())
     }
 }
 

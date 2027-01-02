@@ -19,6 +19,14 @@ use crate::{
     tone::Tone,
 };
 
+/// How many different word sizes a pass searches places for.
+///
+/// Every size costs a search of the whole photo, so a long word list is spread over the passes.
+const SIZES_PER_PASS: usize = 16;
+
+/// The same for the pass that fills gaps. More variety closes more of them.
+const SIZES_TO_FILL_GAPS: usize = 64;
+
 /// A way to pick places for the words of a pass.
 type Scan<const C: usize> = fn(&mut Layout, &Raster<C>, &[Option<Offer<'_>>]) -> Vec<Placement<C>>;
 
@@ -37,6 +45,8 @@ pub struct Engine<'a, Kind, const C: usize> {
     layout: Layout,
     canvas: Canvas<C>,
     words: Vec<PlacedWord>,
+    /// The first word that the next pass tries.
+    next_word: usize,
     kind: PhantomData<Kind>,
 }
 
@@ -69,6 +79,7 @@ impl<'a, Kind: Channels<C>, const C: usize> Engine<'a, Kind, C> {
             ),
             source,
             words: Vec::new(),
+            next_word: 0,
             kind: PhantomData,
         }
     }
@@ -80,9 +91,7 @@ impl<'a, Kind: Channels<C>, const C: usize> Engine<'a, Kind, C> {
 
     /// Places and draws words of one size. Returns how many were placed.
     pub fn run_pass(&mut self, pass: Pass) -> usize {
-        let words: Vec<_> =
-            self.config.words.iter().map(|word| self.fitting_word(word, pass.font_size)).collect();
-
+        let words = self.next_words(pass);
         let mut placements = self.place(&words, pass, Layout::place_pass);
         if pass.fills_gaps && self.config.balancing_weights().is_some() {
             placements.extend(self.place(&words, pass, Layout::fill_gaps));
@@ -124,6 +133,30 @@ impl<'a, Kind: Channels<C>, const C: usize> Engine<'a, Kind, C> {
         }
     }
 
+    /// Draws the words to try in this pass. The others are `None` and come first in the next one.
+    fn next_words(&mut self, pass: Pass) -> Vec<Option<SizedWord>> {
+        let (count, first) = (self.config.words.len(), self.next_word);
+        let mut words: Vec<_> = (0..count).map(|_| None).collect();
+        let mut sizes = BTreeSet::new();
+        let mut left_out = None;
+        let limit = if pass.fills_gaps { SIZES_TO_FILL_GAPS } else { SIZES_PER_PASS };
+
+        for index in (first..count).chain(0..first) {
+            let Some(word) = self.fitting_word(&self.config.words[index], pass.font_size) else {
+                continue;
+            };
+            if sizes.len() < limit || sizes.contains(&box_size(&word)) {
+                sizes.insert(box_size(&word));
+                words[index] = Some(word);
+            } else {
+                left_out.get_or_insert(index);
+            }
+        }
+
+        self.next_word = left_out.unwrap_or(first);
+        words
+    }
+
     /// Draws a word, unless no box of the image can hold it.
     ///
     /// Drawing a long phrase in the largest font could take far more memory than the image.
@@ -141,11 +174,10 @@ impl<'a, Kind: Channels<C>, const C: usize> Engine<'a, Kind, C> {
         pass: Pass,
         scan: Scan<C>,
     ) -> Vec<Placement<C>> {
-        let size = |word: &SizedWord| (word.box_width(), word.box_height());
         let (source, occupied) = (&self.source, self.layout.occupied());
 
         // Words with equal boxes fit in the same places, so they share a search.
-        let sizes = words.iter().flatten().map(size);
+        let sizes = words.iter().flatten().map(box_size);
         let criteria: BTreeMap<_, _> =
             sizes.map(|size| (size, self.criteria(size, pass))).collect();
         let found: BTreeMap<_, _> = criteria
@@ -153,7 +185,7 @@ impl<'a, Kind: Channels<C>, const C: usize> Engine<'a, Kind, C> {
             .map(|(size, criteria)| (size, find_candidates(source, occupied, &criteria)))
             .collect();
 
-        let offer = |word| Offer { word, candidates: &found[&size(word)] };
+        let offer = |word| Offer { word, candidates: &found[&box_size(word)] };
         let offers: Vec<_> = words.iter().map(|word| word.as_ref().map(offer)).collect();
 
         scan(&mut self.layout, source, &offers)
@@ -201,4 +233,8 @@ impl<'a, Kind: Channels<C>, const C: usize> Engine<'a, Kind, C> {
             color: Kind::to_rgb(placement.color),
         }));
     }
+}
+
+fn box_size(word: &SizedWord) -> (usize, usize) {
+    (word.box_width(), word.box_height())
 }

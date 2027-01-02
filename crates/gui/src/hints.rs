@@ -35,7 +35,8 @@ pub const SMALLEST_WORD: &str = "Font size at which drawing stops. It is measure
     Lower: small gaps are filled too.";
 
 pub const IMAGE_SIZE: &str = "Size of the saved image compared to the photo. Auto follows the \
-    detail.\n\nChoose a larger one for printing. It does not change where the words are. \
+    detail.\n\nChoose a larger one for printing, up to 400 megapixels. It does not change where \
+    the words are. \
     SVG files are sharp at any size.";
 
 pub const SIZE_STEPS: &str = "How much the words shrink from one pass to the next.\n\n\

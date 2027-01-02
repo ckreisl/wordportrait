@@ -26,7 +26,7 @@ pub struct Args {
     #[arg(long, value_name = "FOLDER")]
     pub snapshots: Option<PathBuf>,
 
-    /// Replace existing files
+    /// Replace existing files and remove snapshots left over from a longer run
     #[arg(long)]
     pub force: bool,
 

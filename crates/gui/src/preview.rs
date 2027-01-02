@@ -10,8 +10,23 @@ use wordportrait_core::{
 /// Longest side of a preview that is not replaced soon. Every graphics card supports it.
 pub const FINAL_SIDE: usize = 4096;
 
-/// Converts a photo, placing transparent areas on top of `background`.
-pub fn photo_to_texture_image(photo: &DynamicImage, background: [u8; 3]) -> ColorImage {
+/// Converts a photo. Transparent areas stay transparent.
+pub fn photo_to_texture_image(photo: &DynamicImage) -> ColorImage {
+    let on_black = photo_on(photo, [0; 3]);
+    if !photo.color().has_alpha() {
+        return on_black;
+    }
+
+    // White shines through a pixel by as much as it is transparent.
+    let on_white = photo_on(photo, [255; 3]);
+    let pixels = on_black.pixels().iter().zip(on_white.pixels()).map(|(black, white)| {
+        let alpha = 255 - white.r().abs_diff(black.r());
+        Color32::from_rgba_premultiplied(black.r(), black.g(), black.b(), alpha)
+    });
+    ColorImage::new(on_black.resolution(), pixels.collect())
+}
+
+fn photo_on(photo: &DynamicImage, background: [u8; 3]) -> ColorImage {
     let raster = Rgb::read(photo, background);
     let frame = Frame {
         width: raster.width(),
@@ -70,7 +85,25 @@ fn average(
 
 #[cfg(test)]
 mod tests {
+    use image::{Rgba, RgbaImage};
+
     use super::*;
+
+    #[test]
+    fn transparent_photos_fit_any_background() {
+        let colors = [[200, 100, 50, 255], [200, 100, 50, 128], [200, 100, 50, 0]];
+        let photo = RgbaImage::from_fn(3, 1, |x, _| Rgba(colors[x as usize])).into();
+        let image = photo_to_texture_image(&photo);
+
+        for background in [0, 90, 255] {
+            let expected = photo_on(&photo, [background; 3]);
+            for (pixel, expected) in image.pixels().iter().zip(expected.pixels()) {
+                let shown = Color32::from_gray(background).blend(*pixel);
+                let pairs = shown.to_array().into_iter().zip(expected.to_array());
+                assert!(pairs.into_iter().all(|(a, b)| a.abs_diff(b) <= 1), "{shown:?}");
+            }
+        }
+    }
 
     #[test]
     fn small_frames_keep_their_size() {

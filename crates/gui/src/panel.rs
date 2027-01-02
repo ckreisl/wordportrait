@@ -13,7 +13,7 @@ use crate::{
     balance,
     buttons::{Look, action_button, name_button},
     hints,
-    rows::{Row, control_width, info_icon, percent, section},
+    rows::{Row, control_width, info_icon, percent, section, short},
     settings::{NamedFont, Settings},
     theme,
     worker::Finished,
@@ -58,7 +58,7 @@ fn show_all(
     show_layout(ui, &mut settings.config, &default, photo);
     show_output(ui, &mut settings.config, &default, photo);
 
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     CollapsingHeader::new("Advanced").show_unindented(ui, |ui| {
         balance::show(ui, settings, finished);
         show_advanced(ui, &mut settings.config, &default);
@@ -183,7 +183,9 @@ fn show_layout(
         value: &mut config.min_size,
         default: default.min_size,
     };
-    smallest.show_slider(ui, 2.0..=30.0, |slider| slider.suffix(" px").max_decimals(1));
+    smallest.show_slider(ui, 2.0..=30.0, |slider| {
+        slider.suffix(" px").max_decimals(1).custom_formatter(|value, _| short(value))
+    });
 }
 
 fn show_output(

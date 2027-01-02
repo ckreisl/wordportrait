@@ -42,6 +42,18 @@ pub enum Error {
         limit: f64,
     },
 
+    /// The enlarged artwork would take too much memory.
+    #[error(
+        "the artwork would have {actual:.0} megapixels, but the limit is {limit:.0}; \
+         choose a smaller scale"
+    )]
+    OutputTooLarge {
+        /// Size of the artwork in megapixels.
+        actual: f64,
+        /// Largest possible size in megapixels.
+        limit: f64,
+    },
+
     /// An image side is longer than the algorithm supports.
     #[error("image sides may be at most {0} pixels long")]
     SideTooLong(usize),

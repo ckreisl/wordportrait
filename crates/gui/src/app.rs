@@ -1,10 +1,12 @@
-//! The application: owns all state and connects the parts of the window.
+//! The application: owns all state and performs actions.
+
+mod view;
 
 use std::path::PathBuf;
 
 use eframe::{
     Frame, Storage,
-    egui::{CentralPanel, Context, Key, Panel, Ui, ViewportCommand},
+    egui::{Context, Key, Ui, ViewportCommand},
     glow::Context as Context3d,
 };
 
@@ -16,15 +18,13 @@ use crate::{
     dialog::{Decision, Dialog, Dialogs},
     files::{FileEvent, Files, Photo, STILL_SAVING},
     history::History,
-    menu,
     notice::Notice,
-    panel,
     picker::file_name,
     recent::RecentPhotos,
     renderer::Renderer,
     settings::Settings,
-    status::Status,
-    theme, toolbar, welcome,
+    theme,
+    welcome::Example,
 };
 
 /// The desktop application.
@@ -39,6 +39,7 @@ pub struct App {
 
     is_panel_open: bool,
     dialogs: Dialogs,
+    example: Example,
     notice: Option<Notice>,
 }
 
@@ -61,6 +62,7 @@ impl App {
             recent: RecentPhotos::default(),
             is_panel_open: true,
             dialogs: Dialogs::default(),
+            example: Example::default(),
             notice: None,
         };
 
@@ -132,7 +134,7 @@ impl App {
     fn open_photo(&mut self, context: &Context, path: PathBuf) {
         // It returns to the list once it is known to be readable.
         self.recent.forget(&path);
-        self.files.open_photo(context, path, self.settings.config.background);
+        self.files.open_photo(context, path, self.settings.config.max_megapixels);
     }
 
     fn ask_target(&mut self, format: OutputFormat) {
@@ -148,7 +150,7 @@ impl App {
     }
 
     fn collect_files(&mut self, context: &Context) {
-        for event in self.files.update(context, self.settings.config.background) {
+        for event in self.files.update(context, self.settings.config.max_megapixels) {
             match event {
                 FileEvent::Photo(photo) => self.show_photo(context, photo),
                 FileEvent::Font(font) => self.settings.font = font,
@@ -203,53 +205,6 @@ impl App {
             self.render();
         }
     }
-
-    fn show_bars(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
-        let frame = theme::bar_frame(ui.style());
-        let status = Status {
-            render: self.renderer.state(),
-            file_work: self.files.work(),
-            zoom_percent: self.photo.as_ref().map(|photo| photo.canvas.zoom_percent(ui.ctx())),
-        };
-
-        let menu = Panel::top("menu")
-            .frame(frame)
-            .show_separator_line(false)
-            .show(ui, |ui| menu::show(ui, state, self.recent.paths()));
-        let toolbar = Panel::top("toolbar").frame(frame).show(ui, |ui| toolbar::show(ui, state));
-        let status = Panel::bottom("status").frame(frame).show(ui, |ui| status.show(ui, state));
-
-        menu.inner.or(toolbar.inner).or(status.inner)
-    }
-
-    fn show_panel(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
-        let size = self.photo.as_ref().map(|photo| photo.canvas.photo_size());
-        let settings = &mut self.settings;
-        let finished = self.renderer.finished().map(AsRef::as_ref);
-
-        Panel::left("settings")
-            .default_size(360.0)
-            .size_range(320.0..=520.0)
-            .show_collapsible(ui, &mut self.is_panel_open, |ui| {
-                panel::show(ui, settings, state, size, finished)
-            })
-            .and_then(|response| response.inner)
-    }
-
-    fn show_image(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
-        let area = ui.available_rect_before_wrap();
-        let mut action = None;
-
-        match &mut self.photo {
-            Some(photo) => photo.canvas.show(ui),
-            None if self.files.is_loading() => welcome::show_loading(ui),
-            None => action = welcome::show(ui, state, self.recent.paths()),
-        }
-
-        welcome::show_drop_hint(ui.ctx(), area);
-        Notice::show(&mut self.notice, ui.ctx(), area);
-        action
-    }
 }
 
 impl eframe::App for App {
@@ -268,17 +223,12 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _: &mut Frame) {
         let state = self.action_state();
 
-        let bars = self.show_bars(ui, &state);
-        let panel = self.show_panel(ui, &state);
-        let image = CentralPanel::default()
-            .frame(theme::canvas_frame(ui.visuals()))
-            .show(ui, |ui| self.show_image(ui, &state))
-            .inner;
+        let action = self.show_window(ui, &state);
         if self.dialogs.show(ui.ctx()) == Some(Decision::Export) {
             self.ask_target(self.dialogs.export.format);
         }
 
-        if let Some(action) = bars.or(panel).or(image) {
+        if let Some(action) = action {
             self.perform(ui.ctx(), action);
         }
         self.follow_settings(ui.ctx());

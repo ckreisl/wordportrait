@@ -12,7 +12,7 @@ const GAP: f32 = 12.0;
 pub fn show(painter: &Painter, area: Rect, anchor: Align2, text: &str) {
     let text = painter.layout_no_wrap(text.to_owned(), FontId::proportional(13.0), Color32::WHITE);
     let inside = area.shrink(GAP);
-    let size = text.size() + vec2(20.0, 10.0);
+    let size = text.size() + vec2(16.0, 8.0);
     if !fits(size, inside) {
         return;
     }
