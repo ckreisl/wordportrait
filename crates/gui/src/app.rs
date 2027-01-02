@@ -1,5 +1,7 @@
 //! The application: owns all state and performs actions.
 
+#[cfg(test)]
+mod tests;
 mod view;
 
 use std::path::PathBuf;
@@ -14,11 +16,13 @@ use wordportrait_files::OutputFormat;
 
 use crate::{
     action::{Action, ActionState},
+    camera::Camera,
     canvas::Shown,
     dialog::{Decision, Dialog, Dialogs},
-    files::{FileEvent, Files, Photo, STILL_SAVING},
+    files::{FileEvent, Files, STILL_SAVING},
     history::History,
     notice::Notice,
+    photo::Photo,
     picker::file_name,
     recent::RecentPhotos,
     renderer::Renderer,
@@ -84,7 +88,7 @@ impl App {
             can_save: self.renderer.finished().is_some() && !self.files.is_saving(),
             can_undo: self.history.can_undo(&self.settings),
             can_redo: self.history.can_redo(&self.settings),
-            can_reset: self.settings != Settings::default(),
+            can_reset: self.settings != Settings::default_for(self.photo.as_ref()),
             can_render: self.can_render(),
             renders_automatically: self.renderer.is_automatic,
             has_photo: self.photo.is_some(),
@@ -97,6 +101,7 @@ impl App {
     fn perform(&mut self, context: &Context, action: Action) {
         match action {
             Action::OpenPhoto => self.files.ask_photo(),
+            Action::TakePhoto => self.dialogs.open(Dialog::Camera(Camera::new(context))),
             Action::OpenRecent(index) => {
                 if let Some(path) = self.recent.paths().get(index).cloned() {
                     self.open_photo(context, path);
@@ -114,7 +119,7 @@ impl App {
                 self.renderer.is_automatic = !self.renderer.is_automatic;
             }
             Action::OpenFont => self.files.ask_font(),
-            Action::ResetSettings => self.settings = Settings::default(),
+            Action::ResetSettings => self.settings = Settings::default_for(self.photo.as_ref()),
             Action::TogglePanel => self.is_panel_open = !self.is_panel_open,
             Action::ShowShortcuts => self.dialogs.open(Dialog::Shortcuts),
             Action::ShowAbout => self.dialogs.open(Dialog::About),
@@ -139,7 +144,12 @@ impl App {
 
     fn ask_target(&mut self, format: OutputFormat) {
         if let (Some(finished), Some(photo)) = (self.renderer.finished(), &self.photo) {
-            self.files.ask_target(finished, &photo.path, format, &self.dialogs.export.config);
+            self.files.ask_target(
+                finished,
+                photo.path_or_name(),
+                format,
+                &self.dialogs.export.config,
+            );
         }
     }
 
@@ -169,11 +179,19 @@ impl App {
     }
 
     fn show_photo(&mut self, context: &Context, mut photo: Photo) {
-        let title = format!("{} – Word Portrait", file_name(&photo.path));
+        let title = format!("{} – Word Portrait", file_name(photo.path_or_name()));
         context.send_viewport_cmd(ViewportCommand::Title(title));
 
-        self.recent.add(&photo.path);
+        if let Some(path) = &photo.path {
+            self.recent.add(path);
+        }
         self.notice = photo.warning.take().map(Notice::warning);
+
+        // A mode the user has chosen stays.
+        let default = Settings::default_for(self.photo.as_ref()).config.color_mode;
+        if self.settings.config.color_mode == default {
+            self.settings.config.color_mode = photo.color_mode;
+        }
         self.photo = Some(photo);
         self.renderer.reset();
     }
@@ -224,8 +242,10 @@ impl eframe::App for App {
         let state = self.action_state();
 
         let action = self.show_window(ui, &state);
-        if self.dialogs.show(ui.ctx()) == Some(Decision::Export) {
-            self.ask_target(self.dialogs.export.format);
+        match self.dialogs.show(ui.ctx()) {
+            Some(Decision::Export) => self.ask_target(self.dialogs.export.format),
+            Some(Decision::Photo(image)) => self.files.open_shot(ui.ctx(), image),
+            Some(Decision::Close) | None => {}
         }
 
         if let Some(action) = action {

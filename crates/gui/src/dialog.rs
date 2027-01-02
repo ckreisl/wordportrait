@@ -1,8 +1,9 @@
 //! Dialogs on top of the application.
 
 use eframe::egui::{Align, Context, Frame, Id, Layout, Margin, Modal, RichText, Ui};
+use image::DynamicImage;
 
-use crate::{action::Action, export::Export};
+use crate::{action::Action, camera::Camera, export::Export};
 
 /// Actions with shortcuts, by topic.
 const FILE: (&str, &[Action]) =
@@ -26,8 +27,10 @@ const VIEW: (&str, &[Action]) = (
 const GESTURES: [(&str, &str); 3] =
     [("Zoom", "Scroll or pinch"), ("Move the image", "Drag"), ("Fit to window", "Double-click")];
 
+/// Space between the border of a dialog and its content.
+pub const MARGIN: f32 = 16.0;
+
 /// A dialog on top of the application.
-#[derive(Debug, Clone, Copy)]
 pub enum Dialog {
     /// Lists all shortcuts.
     Shortcuts,
@@ -35,15 +38,19 @@ pub enum Dialog {
     About,
     /// Sets up an animation.
     Export,
+    /// Takes a photo.
+    Camera(Camera),
 }
 
 /// How the user ended a dialog.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Decision {
     /// Nothing more to do.
     Close,
     /// Save the animation.
     Export,
+    /// Use this photo.
+    Photo(DynamicImage),
 }
 
 /// The dialog that is open, if any, and what the user entered.
@@ -67,7 +74,7 @@ impl Dialogs {
 
     /// Draws the dialog and returns the decision that closed it.
     pub fn show(&mut self, context: &Context) -> Option<Decision> {
-        let decision = self.current?.show(context, &mut self.export);
+        let decision = self.current.as_mut()?.show(context, &mut self.export);
         if decision.is_some() {
             self.current = None;
         }
@@ -77,15 +84,18 @@ impl Dialogs {
 
 impl Dialog {
     /// Returns nothing while the dialog stays open.
-    fn show(self, context: &Context, export: &mut Export) -> Option<Decision> {
+    fn show(&mut self, context: &Context, export: &mut Export) -> Option<Decision> {
         let modal = Modal::new(Id::unique("dialog"));
-        let frame = Frame::popup(&context.global_style()).inner_margin(16.0);
+        let frame = Frame::popup(&context.global_style()).inner_margin(MARGIN);
         let response = modal.frame(frame).show(context, |ui| {
-            ui.set_width(if matches!(self, Self::Shortcuts) { 560.0 } else { 380.0 });
+            let is_wide = matches!(self, Self::Shortcuts | Self::Camera(_));
+            let width: f32 = if is_wide { 560.0 } else { 380.0 };
+            ui.set_width(width.min(context.content_rect().width() - 2.0 * MARGIN - 16.0));
             match self {
                 Self::Shortcuts => show_shortcuts(ui),
                 Self::About => show_about(ui),
                 Self::Export => return export.show(ui),
+                Self::Camera(camera) => return camera.show(ui),
             }
             ui.add_space(12.0);
             show_close(ui)

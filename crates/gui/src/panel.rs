@@ -13,6 +13,7 @@ use crate::{
     balance,
     buttons::{Look, action_button, name_button},
     hints,
+    photo::Photo,
     rows::{Row, control_width, info_icon, percent, section, short},
     settings::{NamedFont, Settings},
     theme,
@@ -30,7 +31,7 @@ pub fn show(
     ui: &mut Ui,
     settings: &mut Settings,
     state: &ActionState,
-    photo: Option<Size>,
+    photo: Option<&Photo>,
     finished: Option<&Finished>,
 ) -> Option<Action> {
     ScrollArea::vertical()
@@ -47,10 +48,11 @@ fn show_all(
     ui: &mut Ui,
     settings: &mut Settings,
     state: &ActionState,
-    photo: Option<Size>,
+    photo: Option<&Photo>,
     finished: Option<&Finished>,
 ) -> Option<Action> {
-    let default = RenderConfig::default();
+    let default = Settings::default_for(photo).config;
+    let photo = photo.map(|photo| photo.canvas.photo_size());
 
     show_words(ui, settings);
     let font = show_font(ui, &mut settings.font);

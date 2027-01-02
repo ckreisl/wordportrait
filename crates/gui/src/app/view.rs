@@ -44,7 +44,7 @@ impl App {
     }
 
     fn show_panel(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
-        let size = self.photo.as_ref().map(|photo| photo.canvas.photo_size());
+        let photo = self.photo.as_ref();
         let settings = &mut self.settings;
         let finished = self.renderer.finished().map(AsRef::as_ref);
 
@@ -53,7 +53,7 @@ impl App {
             .default_size(360.0)
             .size_range(320.0..=520.0)
             .show_collapsible(ui, &mut self.is_panel_open, |ui| {
-                panel::show(ui, settings, state, size, finished)
+                panel::show(ui, settings, state, photo, finished)
             })
             .and_then(|response| response.inner)
     }

@@ -20,6 +20,7 @@ pub fn show(ui: &mut Ui, state: &ActionState) -> Option<Action> {
         ui,
         |ui| {
             let open = action_button(ui, Action::OpenPhoto, state, Look::Labelled);
+            let take = action_button(ui, Action::TakePhoto, state, Look::Icon);
             // Only the next step stands out.
             let save_look = if state.can_render { Look::Labelled } else { Look::Primary };
             let save = action_button(ui, Action::SaveArtwork, state, save_look);
@@ -33,7 +34,7 @@ pub fn show(ui: &mut Ui, state: &ActionState) -> Option<Action> {
             let automatic =
                 action_checkbox(ui, Action::ToggleAutoRender, state, hints::AUTO_RENDER);
 
-            open.or(save).or(export).or(undo).or(redo).or(render).or(automatic)
+            open.or(take).or(save).or(export).or(undo).or(redo).or(render).or(automatic)
         },
         // This side is filled from right to left.
         |ui| {

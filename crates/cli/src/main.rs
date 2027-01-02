@@ -16,7 +16,7 @@ use std::{
 
 use anyhow::{Result, bail, ensure};
 use clap::Parser;
-use wordportrait_core::{AnimationConfig, Font, Rendered, render};
+use wordportrait_core::{AnimationConfig, ColorMode, Font, Rendered, render};
 use wordportrait_files::{self as files, LoadedImage, OutputFormat};
 
 use crate::{args::Args, progress::Progress, settings::Settings};
@@ -44,12 +44,16 @@ fn run(args: Args) -> Result<()> {
         Some(path) => files::load_font(path)?,
         None => Font::default(),
     };
-    let config = settings.into_config();
+    let has_mode = settings.mode.is_some();
+    let mut config = settings.into_config();
     config.validate()?;
 
     let LoadedImage { image, warning } = files::load_image(&args.input, config.max_megapixels)?;
     if let Some(warning) = warning.filter(|_| !args.quiet) {
         eprintln!("warning: {warning}");
+    }
+    if !has_mode {
+        config.color_mode = ColorMode::of(&image);
     }
 
     let mut progress = Progress::new(args.quiet, args.snapshots, args.force)?;

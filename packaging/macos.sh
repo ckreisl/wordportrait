@@ -38,6 +38,16 @@ app="$image/Word Portrait.app"
 icons=$work/icon.iconset
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$icons"
 join wordportrait-gui "$app/Contents/MacOS/wordportrait-gui"
+
+# macOS before version 14 lacks this symbol and only starts the program if it is optional.
+nm -m "$app/Contents/MacOS/wordportrait-gui" | awk '
+    /_AVCaptureDeviceTypeExternal/ && !/weak external/ { strong = 1 }
+    END { exit strong }
+' || {
+    echo "error: the program would not start on macOS $MACOSX_DEPLOYMENT_TARGET" >&2
+    exit 1
+}
+
 sed -e "s/@VERSION@/$version/" -e "s/@MINIMUM_SYSTEM@/$MACOSX_DEPLOYMENT_TARGET/" \
     packaging/Info.plist > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"

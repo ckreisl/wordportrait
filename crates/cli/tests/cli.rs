@@ -86,6 +86,23 @@ fn flags_override_the_config_file() {
 }
 
 #[test]
+fn the_mode_follows_the_photo_unless_it_is_given() {
+    let folder = folder_with_photo();
+    let red = image::RgbImage::from_pixel(60, 40, image::Rgb([200, 30, 30]));
+    red.save(folder.path().join("red.png")).unwrap();
+    let color = |photo: &str, options: &[&str]| {
+        let arguments = [&[photo, "-o", "mode.png", "--force"], options].concat();
+        let output = wordportrait(folder.path(), &arguments);
+        assert!(output.status.success(), "{output:?}");
+        image::open(folder.path().join("mode.png")).unwrap().color()
+    };
+
+    assert_eq!(color("red.png", &[]), image::ColorType::Rgb8);
+    assert_eq!(color("red.png", &["--mode", "grey"]), image::ColorType::L8);
+    assert_eq!(color("photo.png", &[]), image::ColorType::L8);
+}
+
+#[test]
 fn misspelled_settings_are_rejected() {
     let folder = folder_with_photo();
     fs::write(folder.path().join("a.toml"), "shrnk = 0.1").unwrap();

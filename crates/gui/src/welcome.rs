@@ -21,8 +21,8 @@ static EXAMPLE: &[u8] = include_bytes!("../assets/earth.jpg");
 /// Sides between which the example is drawn. There is none if it would be smaller.
 const EXAMPLE_SIDE: [f32; 2] = [120.0, 300.0];
 
-/// Height of the text and the button, of the title above the recent photos, and of each photo.
-const TEXT_HEIGHT: f32 = 120.0;
+/// Height of the text and the buttons, of the title above the recent photos, and of each photo.
+const TEXT_HEIGHT: f32 = 152.0;
 const RECENT_TITLE_HEIGHT: f32 = 48.0;
 const RECENT_HEIGHT: f32 = 32.0;
 
@@ -73,6 +73,7 @@ pub fn show(
         ui.label("Open a photo or drop one here");
         ui.add_space(8.0);
         let open = action_button(ui, Action::OpenPhoto, state, Look::Primary);
+        let open = open.or(action_button(ui, Action::TakePhoto, state, Look::Labelled));
 
         if recent.is_empty() {
             return open;

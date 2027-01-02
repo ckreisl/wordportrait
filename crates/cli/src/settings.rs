@@ -46,7 +46,7 @@ settings! { Settings {
     #[arg(short, long)]
     font: PathBuf,
 
-    /// Draw in shades of grey or in color [default: grey]
+    /// Draw in shades of grey or in color [default: color if the photo has any, else grey]
     #[arg(short, long)]
     mode: Mode,
 

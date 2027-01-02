@@ -22,6 +22,8 @@
     <string>@MINIMUM_SYSTEM@</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.graphics-design</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Takes the photo that is turned into words.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>

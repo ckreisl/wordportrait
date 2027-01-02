@@ -4,7 +4,7 @@ use std::sync::{Arc, LazyLock};
 
 use wordportrait_core::{Error, Font, RenderConfig};
 
-use crate::weights::WordWeights;
+use crate::{photo::Photo, weights::WordWeights};
 
 /// A font together with the name shown to the user.
 #[derive(Clone)]
@@ -57,6 +57,15 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// The defaults for a photo, which is drawn in colour if it has any.
+    pub fn default_for(photo: Option<&Photo>) -> Self {
+        let mut settings = Self::default();
+        if let Some(photo) = photo {
+            settings.config.color_mode = photo.color_mode;
+        }
+        settings
+    }
+
     /// The settings in the form the renderer needs.
     pub fn to_config(&self) -> RenderConfig {
         let words = self.text.lines().map(str::trim).filter(|word| !word.is_empty());

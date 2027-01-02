@@ -6,7 +6,8 @@ use image::{DynamicImage, GrayImage, RgbImage};
 use rayon::ThreadPoolBuilder;
 
 use crate::{
-    config::{ColorMode, RenderConfig},
+    color_mode::ColorMode,
+    config::RenderConfig,
     engine::Engine,
     error::{Error, Result},
     raster::{Channels, Grey, Rgb},

@@ -12,7 +12,8 @@ pub const BALANCE: &str = "Sets how often each word appears compared to the othe
 pub const FONT: &str = "Click to choose a TTF or OTF file, or drop one onto the window.\n\n\
     Bold fonts cover more of the background and make the picture stronger.";
 
-pub const MODE: &str = "Grey draws in shades of grey. Color uses the colors of the photo.";
+pub const MODE: &str = "Grey draws in shades of grey. Color uses the colors of the photo. \
+    Photos with colors start in color, until you choose a mode yourself.";
 
 pub const BACKGROUND: &str = "The color behind the words. Parts of the photo that look like it \
     stay empty.\n\nBlack suits dark photos, white suits bright ones and saves ink.";
