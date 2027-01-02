@@ -10,6 +10,8 @@ use crate::canvas::Shown;
 pub enum Action {
     /// Choose a photo.
     OpenPhoto,
+    /// Take a photo with a camera.
+    TakePhoto,
     /// Open the recent photo at this position of the list.
     OpenRecent(usize),
     /// Forget all recent photos.
@@ -147,6 +149,7 @@ impl Action {
     pub fn label(self) -> &'static str {
         match self {
             Self::OpenPhoto => "Open photo…",
+            Self::TakePhoto => "Take photo…",
             Self::OpenRecent(_) => "Open recent",
             Self::ClearRecent => "Clear list",
             Self::SaveArtwork => "Save as…",
@@ -175,6 +178,7 @@ impl Action {
     pub fn icon(self) -> &'static str {
         match self {
             Self::OpenPhoto => icons::FOLDER_OPEN,
+            Self::TakePhoto => icons::CAMERA,
             Self::OpenRecent(_) => icons::CLOCK_COUNTER_CLOCKWISE,
             Self::ClearRecent => icons::TRASH,
             Self::SaveArtwork => icons::FLOPPY_DISK,

@@ -1,6 +1,7 @@
 //! Render settings and the pass schedule derived from them.
 
 use crate::{
+    color_mode::ColorMode,
     error::{Error, Result},
     window::MAX_SIDE,
 };
@@ -12,16 +13,6 @@ pub const MAX_DETAIL: u32 = 8;
 ///
 /// Whoever asks for more detail accepts a longer render, so the limit grows with it.
 const LAYOUT_PIXELS_PER_DETAIL: usize = 25_000_000;
-
-/// Whether the artwork is drawn in shades of grey or in colour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ColorMode {
-    /// Shades of grey.
-    #[default]
-    Grey,
-    /// Full colour.
-    Color,
-}
 
 /// All settings of a render.
 #[derive(Debug, Clone, PartialEq)]

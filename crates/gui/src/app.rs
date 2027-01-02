@@ -1,10 +1,14 @@
 //! The application: owns all state and connects the parts of the window.
 
+mod layout;
+#[cfg(test)]
+mod tests;
+
 use std::path::PathBuf;
 
 use eframe::{
     Frame, Storage,
-    egui::{CentralPanel, Context, Key, Panel, Ui, ViewportCommand},
+    egui::{CentralPanel, Context, Key, Ui, ViewportCommand},
     glow::Context as Context3d,
 };
 
@@ -12,19 +16,18 @@ use wordportrait_files::OutputFormat;
 
 use crate::{
     action::{Action, ActionState},
+    camera::Camera,
     canvas::Shown,
     dialog::{Decision, Dialog, Dialogs},
-    files::{FileEvent, Files, Photo, STILL_SAVING},
+    files::{FileEvent, Files, STILL_SAVING},
     history::History,
-    menu,
     notice::Notice,
-    panel,
+    photo::Photo,
     picker::file_name,
     recent::RecentPhotos,
     renderer::Renderer,
     settings::Settings,
-    status::Status,
-    theme, toolbar, welcome,
+    theme,
 };
 
 /// The desktop application.
@@ -82,7 +85,7 @@ impl App {
             can_save: self.renderer.finished().is_some() && !self.files.is_saving(),
             can_undo: self.history.can_undo(&self.settings),
             can_redo: self.history.can_redo(&self.settings),
-            can_reset: self.settings != Settings::default(),
+            can_reset: self.settings != Settings::default_for(self.photo.as_ref()),
             can_render: self.can_render(),
             renders_automatically: self.renderer.is_automatic,
             has_photo: self.photo.is_some(),
@@ -95,6 +98,7 @@ impl App {
     fn perform(&mut self, context: &Context, action: Action) {
         match action {
             Action::OpenPhoto => self.files.ask_photo(),
+            Action::TakePhoto => self.dialogs.open(Dialog::Camera(Camera::new(context))),
             Action::OpenRecent(index) => {
                 if let Some(path) = self.recent.paths().get(index).cloned() {
                     self.open_photo(context, path);
@@ -112,7 +116,7 @@ impl App {
                 self.renderer.is_automatic = !self.renderer.is_automatic;
             }
             Action::OpenFont => self.files.ask_font(),
-            Action::ResetSettings => self.settings = Settings::default(),
+            Action::ResetSettings => self.settings = Settings::default_for(self.photo.as_ref()),
             Action::TogglePanel => self.is_panel_open = !self.is_panel_open,
             Action::ShowShortcuts => self.dialogs.open(Dialog::Shortcuts),
             Action::ShowAbout => self.dialogs.open(Dialog::About),
@@ -137,7 +141,12 @@ impl App {
 
     fn ask_target(&mut self, format: OutputFormat) {
         if let (Some(finished), Some(photo)) = (self.renderer.finished(), &self.photo) {
-            self.files.ask_target(finished, &photo.path, format, &self.dialogs.export.config);
+            self.files.ask_target(
+                finished,
+                photo.path_or_name(),
+                format,
+                &self.dialogs.export.config,
+            );
         }
     }
 
@@ -167,11 +176,19 @@ impl App {
     }
 
     fn show_photo(&mut self, context: &Context, mut photo: Photo) {
-        let title = format!("{} – Word Portrait", file_name(&photo.path));
+        let title = format!("{} – Word Portrait", file_name(photo.path_or_name()));
         context.send_viewport_cmd(ViewportCommand::Title(title));
 
-        self.recent.add(&photo.path);
+        if let Some(path) = &photo.path {
+            self.recent.add(path);
+        }
         self.notice = photo.warning.take().map(Notice::warning);
+
+        // A mode the user has chosen stays.
+        let default = Settings::default_for(self.photo.as_ref()).config.color_mode;
+        if self.settings.config.color_mode == default {
+            self.settings.config.color_mode = photo.color_mode;
+        }
         self.photo = Some(photo);
         self.renderer.reset();
     }
@@ -203,53 +220,6 @@ impl App {
             self.render();
         }
     }
-
-    fn show_bars(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
-        let frame = theme::bar_frame(ui.style());
-        let status = Status {
-            render: self.renderer.state(),
-            file_work: self.files.work(),
-            zoom_percent: self.photo.as_ref().map(|photo| photo.canvas.zoom_percent(ui.ctx())),
-        };
-
-        let menu = Panel::top("menu")
-            .frame(frame)
-            .show_separator_line(false)
-            .show(ui, |ui| menu::show(ui, state, self.recent.paths()));
-        let toolbar = Panel::top("toolbar").frame(frame).show(ui, |ui| toolbar::show(ui, state));
-        let status = Panel::bottom("status").frame(frame).show(ui, |ui| status.show(ui, state));
-
-        menu.inner.or(toolbar.inner).or(status.inner)
-    }
-
-    fn show_panel(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
-        let size = self.photo.as_ref().map(|photo| photo.canvas.photo_size());
-        let settings = &mut self.settings;
-        let finished = self.renderer.finished().map(AsRef::as_ref);
-
-        Panel::left("settings")
-            .default_size(360.0)
-            .size_range(320.0..=520.0)
-            .show_collapsible(ui, &mut self.is_panel_open, |ui| {
-                panel::show(ui, settings, state, size, finished)
-            })
-            .and_then(|response| response.inner)
-    }
-
-    fn show_image(&mut self, ui: &mut Ui, state: &ActionState) -> Option<Action> {
-        let area = ui.available_rect_before_wrap();
-        let mut action = None;
-
-        match &mut self.photo {
-            Some(photo) => photo.canvas.show(ui),
-            None if self.files.is_loading() => welcome::show_loading(ui),
-            None => action = welcome::show(ui, state, self.recent.paths()),
-        }
-
-        welcome::show_drop_hint(ui.ctx(), area);
-        Notice::show(&mut self.notice, ui.ctx(), area);
-        action
-    }
 }
 
 impl eframe::App for App {
@@ -274,8 +244,12 @@ impl eframe::App for App {
             .frame(theme::canvas_frame(ui.visuals()))
             .show(ui, |ui| self.show_image(ui, &state))
             .inner;
-        if self.dialogs.show(ui.ctx()) == Some(Decision::Export) {
-            self.ask_target(self.dialogs.export.format);
+        match self.dialogs.show(ui.ctx()) {
+            Some(Decision::Export) => self.ask_target(self.dialogs.export.format),
+            Some(Decision::Photo(image)) => {
+                self.files.open_shot(ui.ctx(), image, self.settings.config.background);
+            }
+            Some(Decision::Close) | None => {}
         }
 
         if let Some(action) = bars.or(panel).or(image) {

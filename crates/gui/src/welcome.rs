@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// About half the height of the welcome text, to centre it.
-const HALF_HEIGHT: f32 = 130.0;
+const HALF_HEIGHT: f32 = 145.0;
 
 /// Fills the image area while there is no photo. Returns the chosen action.
 pub fn show(ui: &mut Ui, state: &ActionState, recent: &[PathBuf]) -> Option<Action> {
@@ -26,6 +26,7 @@ pub fn show(ui: &mut Ui, state: &ActionState, recent: &[PathBuf]) -> Option<Acti
         ui.label("Open a photo or drop one here");
         ui.add_space(8.0);
         let open = action_button(ui, Action::OpenPhoto, state, Look::Primary);
+        let open = open.or(action_button(ui, Action::TakePhoto, state, Look::Labelled));
 
         if recent.is_empty() {
             return open;

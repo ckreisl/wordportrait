@@ -16,9 +16,8 @@ use wordportrait_core::AnimationConfig;
 use wordportrait_files::{LoadedImage, OutputFormat, load_font, load_image, save_artwork};
 
 use crate::{
-    canvas::Canvas,
+    photo::Photo,
     picker::{Picked, Picker, file_name},
-    preview::photo_to_texture_image,
     settings::NamedFont,
     task::{Task, take_finished},
     worker::Finished,
@@ -27,18 +26,6 @@ use crate::{
 /// Explains why [`Files::confirm_closing`] kept the window open.
 pub const STILL_SAVING: &str =
     "The animation is not saved yet. Close the window again to quit without it.";
-
-/// An open photo.
-pub struct Photo {
-    /// Where it was loaded from.
-    pub path: PathBuf,
-    /// All pixels.
-    pub image: Arc<DynamicImage>,
-    /// Shows the photo and its artwork.
-    pub canvas: Canvas,
-    /// What is wrong with the file, if it is damaged.
-    pub warning: Option<String>,
-}
 
 /// Something that was completed in the background.
 pub enum FileEvent {
@@ -176,14 +163,25 @@ impl Files {
 
     /// Starts loading a photo. Transparent areas are shown on top of `background`.
     pub fn open_photo(&mut self, context: &Context, path: PathBuf, background: [u8; 3]) {
+        self.prepare(context, Some(path.clone()), background, move || load_image(&path));
+    }
+
+    /// Opens a photo from the camera. It is kept in memory only.
+    pub fn open_shot(&mut self, context: &Context, image: DynamicImage, background: [u8; 3]) {
+        self.prepare(context, None, background, || Ok(LoadedImage { image, warning: None }));
+    }
+
+    fn prepare(
+        &mut self,
+        context: &Context,
+        path: Option<PathBuf>,
+        background: [u8; 3],
+        load: impl FnOnce() -> anyhow::Result<LoadedImage> + Send + 'static,
+    ) {
         let canvas_context = context.clone();
 
         self.photo = Some(Task::spawn(context, move || {
-            let LoadedImage { image, warning } = load_image(&path)?;
-            let preview = photo_to_texture_image(&image, background);
-            let canvas = Canvas::new(&canvas_context, [image.width(), image.height()], preview);
-
-            Ok(Photo { path, image: Arc::new(image), canvas, warning })
+            Ok(Photo::new(&canvas_context, path, load()?, background))
         }));
     }
 
@@ -242,4 +240,34 @@ impl Files {
 fn is_cancelled(result: &anyhow::Result<FileEvent>) -> bool {
     let error = result.as_ref().err().and_then(|error| error.downcast_ref());
     error == Some(&wordportrait_core::Error::Cancelled)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+
+    use super::*;
+
+    #[test]
+    fn a_shot_has_no_file() {
+        let context = Context::default();
+        let mut files = Files::default();
+        files.open_shot(&context, DynamicImage::new_rgb8(4, 2), [255; 3]);
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let photo = loop {
+            if let Some(result) = take_finished(&mut files.photo) {
+                break result.unwrap();
+            }
+            assert!(Instant::now() < deadline, "the photo was not prepared");
+            thread::sleep(Duration::from_millis(1));
+        };
+
+        assert_eq!(photo.path, None, "it must not appear in the list of recent photos");
+        assert_eq!(file_name(photo.path_or_name()), "Camera photo");
+        assert_eq!(photo.canvas.photo_size(), [4, 2]);
+    }
 }

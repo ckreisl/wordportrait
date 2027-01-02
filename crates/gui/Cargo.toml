@@ -12,12 +12,14 @@ workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
+# Young, so new versions are only taken on purpose.
+cameras = { version = "=0.3.2", default-features = false }
 eframe = { version = "0.38", default-features = false, features = ["glow", "wayland", "x11", "default_fonts", "persistence"] }
 egui-file-dialog = "0.17.0"
 egui-phosphor = { version = "0.15", default-features = false, features = ["regular"] }
 # Chooses the display server. Also lets eframe reach the clipboard and the web browser.
 egui-winit = { version = "0.38", default-features = false, features = ["clipboard", "links", "x11"] }
-image = { version = "0.25.10", default-features = false }
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 wordportrait-core.workspace = true
 wordportrait-files.workspace = true
 
@@ -25,6 +27,10 @@ wordportrait-files.workspace = true
 egui_kittest = { version = "0.38", features = ["eframe"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 tempfile = "3.27.0"
+
+# The version that `cameras` uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+v4l = { version = "0.14.0", default-features = false, features = ["v4l2"] }
 
 # Icons of Windows programs have to be compiled by the tools of the Windows SDK.
 [target.'cfg(windows)'.build-dependencies]

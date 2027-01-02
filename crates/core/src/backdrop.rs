@@ -9,7 +9,7 @@ use rayon::prelude::*;
 use crate::{
     bands::rows_per_band,
     camera::View,
-    config::ColorMode,
+    color_mode::ColorMode,
     raster::{Channels, Grey, Rgb, blend},
 };
 

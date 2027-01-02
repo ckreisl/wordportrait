@@ -15,6 +15,7 @@ pub mod bands;
 pub mod bitmap;
 mod camera;
 pub mod canvas;
+mod color_mode;
 pub mod config;
 mod engine;
 pub mod error;
@@ -33,7 +34,8 @@ pub mod window;
 
 pub use animation::{Animation, AnimationFrame, FrameFormat};
 pub use animation_config::{AnimationConfig, FrameSize, Style};
-pub use config::{ColorMode, MAX_DETAIL, RenderConfig};
+pub use color_mode::ColorMode;
+pub use config::{MAX_DETAIL, RenderConfig};
 pub use error::{Error, Result};
 pub use render::{Artwork, Frame, PassReport, PlacedWord, RenderObserver, Rendered, render};
 pub use text::Font;

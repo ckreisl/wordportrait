@@ -84,8 +84,8 @@ For macOS and Linux, the command line program is a separate `.tar.gz` file.
 
 ![The main window with the settings on the left and the portrait on the right](docs/images/gui.png)
 
-Start the downloaded application, or run `make gui`. Open a photo or drop it onto the
-window. The portrait is drawn live and updates whenever you change a setting, and every
+Start the downloaded application, or run `make gui`. Open a photo, drop it onto the
+window or take one with your webcam (on macOS from version 14). The portrait is drawn live and updates whenever you change a setting, and every
 change can be undone.
 
 <table>
@@ -103,7 +103,7 @@ change can be undone.
   </tr>
   <tr>
     <td><b>Balance words</b> to set how often each one appears. The theme can be light or dark.</td>
-    <td><b>Colour</b> gives every word the colour of the photo.</td>
+    <td><b>Colour</b> gives every word the colour of the photo. It is chosen automatically if the photo has colours.</td>
   </tr>
 </table>
 
@@ -125,13 +125,14 @@ the View menu.
 wordportrait photo.jpg --text Genius -o portrait.png
 ```
 
-Photos can be PNG, JPEG, WebP, TIFF or BMP files.
+Photos can be PNG, JPEG, WebP, TIFF or BMP files. Photos with colours are drawn in colour, all
+others in grey.
 
 | Goal | Options |
 |---|---|
 | Several words | `--text light --text shadow` |
 | Balanced words | `--text light --text shadow --weights 70,30` |
-| Colour | `--mode color` |
+| Always grey, or always colour | `--mode grey`, `--mode color` |
 | White background | `--background ffffff` |
 | Your own font | `--font my-font.ttf` |
 | Larger image for printing | `--scale 4` |
@@ -184,7 +185,8 @@ words can follow fine shapes. Each pass then uses one font size, from large to s
 ## Build it yourself
 
 You need [Rust](https://rustup.rs) 1.95 or newer. Without the desktop application,
-1.88 is enough. The video encoder also needs a C++ compiler. If `nasm` is installed as
+1.88 is enough. The video encoder also needs a C++ compiler, and on Linux the webcam
+support of the desktop application needs libclang (`libclang-dev` on Debian and Ubuntu). If `nasm` is installed as
 well, it is about twice as fast on Intel and AMD processors.
 
 ```sh

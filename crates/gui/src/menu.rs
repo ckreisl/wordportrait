@@ -91,7 +91,7 @@ fn show_entries(ui: &mut Ui, state: &ActionState, entries: &Entries) -> Option<A
 }
 
 fn show_file(ui: &mut Ui, state: &ActionState, recent: &[PathBuf]) -> Option<Action> {
-    let mut chosen = action_button(ui, Action::OpenPhoto, state, Look::MenuEntry);
+    let mut chosen = show_entries(ui, state, &[Some(Action::OpenPhoto), Some(Action::TakePhoto)]);
 
     ui.add_enabled_ui(!recent.is_empty(), |ui| {
         ui.menu_button((icons::CLOCK_COUNTER_CLOCKWISE, "Open recent"), |ui| {
