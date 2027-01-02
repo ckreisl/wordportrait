@@ -156,7 +156,8 @@ impl Canvas {
 
     /// Draws what is shown into the scene, which is visible in `area` of the window.
     fn show_content(&mut self, ui: &mut Ui, image: Rect, area: Rect) {
-        let outline = Stroke::new(1.0 / self.scale, Color32::from_gray(110));
+        let color = ui.visuals().widgets.noninteractive.bg_stroke.color;
+        let outline = Stroke::new(1.0 / self.scale, color);
         let artwork = self.artwork.as_ref().filter(|_| self.shown != Shown::Original);
 
         // The scene takes its size from this.

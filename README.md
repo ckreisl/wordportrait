@@ -233,12 +233,13 @@ Used in the pictures on this page:
 
 - Portrait of Albert Einstein: Philippe Halsman, 1947, © Halsman Archive
 - [The Blue Marble](https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17.jpg):
-  NASA, Apollo 17, public domain
+  NASA, Apollo 17, public domain. The start screen of the desktop application shows it too
 - [28 Days Later](https://www.1001freefonts.com/28-days-later.font) font: Jens R. Ziehn,
   free for personal use, not included in this project
 
 ## License
 
 [MIT](LICENSE). The bundled DejaVu Sans Bold font has
-[its own license](crates/core/assets/DejaVuSans-Bold.LICENSE.txt). The license does not
-cover the Einstein portrait and the pictures made from it.
+[its own license](crates/core/assets/DejaVuSans-Bold.LICENSE.txt), and so does
+[IBM Plex Sans](crates/gui/assets/IBMPlexSans.LICENSE.txt), the font of the desktop
+application. The license does not cover the Einstein portrait and the pictures made from it.

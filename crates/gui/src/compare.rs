@@ -6,7 +6,7 @@ use eframe::egui::{
 };
 use egui_phosphor::regular as icons;
 
-use crate::badge;
+use crate::{badge, theme::ACCENT};
 
 /// Distance from the line, in points, at which it can still be grabbed.
 const GRAB_DISTANCE: f32 = 12.0;
@@ -48,7 +48,7 @@ impl Divider {
         let layer = LayerId::new(Order::Middle, ui.scope_id().with("divider"));
         let painter = ui.ctx().layer_painter(layer).with_clip_rect(area);
         paint_labels(&painter, stage.visible, x);
-        paint_line(&painter, stage.visible, x, line_color(ui, &response));
+        paint_line(&painter, stage.visible, x, line_color(&response));
 
         (to_window.inverse() * pos2(x, 0.0)).x
     }
@@ -135,9 +135,9 @@ fn arrow_steps(ui: &Ui) -> f32 {
 }
 
 /// The line stands out while it can be moved.
-fn line_color(ui: &Ui, response: &Response) -> Color32 {
+fn line_color(response: &Response) -> Color32 {
     if response.has_focus() || response.hovered() || response.dragged() {
-        ui.visuals().selection.bg_fill
+        ACCENT
     } else {
         Color32::WHITE
     }

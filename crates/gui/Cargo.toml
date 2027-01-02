@@ -17,7 +17,7 @@ egui-file-dialog = "0.17.0"
 egui-phosphor = { version = "0.15", default-features = false, features = ["regular"] }
 # Chooses the display server. Also lets eframe reach the clipboard and the web browser.
 egui-winit = { version = "0.38", default-features = false, features = ["clipboard", "links", "x11"] }
-image = { version = "0.25.10", default-features = false }
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 wordportrait-core.workspace = true
 wordportrait-files.workspace = true
 
